@@ -1,0 +1,99 @@
+import type { CollectionName, Settings, Snapshot } from './types'
+
+async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (!res.ok) {
+    let msg = `HTTP ${res.status}`
+    try {
+      msg = (await res.json()).error ?? msg
+    } catch {
+      /* 非 JSON 錯誤 */
+    }
+    throw new Error(msg)
+  }
+  return res.status === 204 ? (undefined as T) : res.json()
+}
+
+const serverApi = {
+  loadAll: () => req<Snapshot>('GET', '/data'),
+  put: <T extends { id: string }>(col: CollectionName, doc: T) =>
+    req<T>('PUT', `/${col}/${encodeURIComponent(doc.id)}`, doc),
+  remove: (col: CollectionName, id: string) => req<void>('DELETE', `/${col}/${encodeURIComponent(id)}`),
+  saveSettings: (s: Settings) => req<Settings>('PUT', '/settings', s),
+  importAll: (snap: Snapshot) => req<void>('POST', '/import', snap),
+  clearAll: () => req<void>('DELETE', '/data'),
+}
+
+// ---- 靜態版（GitHub Pages）：沒有後端，資料存在這台裝置的瀏覽器 ----
+// 以 `npm run build:static` 打包時啟用，介面與 serverApi 相同。
+
+const KEY = 'coach-mate:v1'
+const COLS: CollectionName[] = ['students', 'lessons', 'payments', 'leads']
+
+function emptySnap(): Snapshot {
+  return { version: 1, settings: null, data: { students: [], lessons: [], payments: [], leads: [] } }
+}
+
+function readSnap(): Snapshot {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (!raw) return emptySnap()
+    const snap = JSON.parse(raw) as Snapshot
+    const data = { ...emptySnap().data }
+    for (const c of COLS) if (Array.isArray(snap.data?.[c])) data[c] = snap.data[c] as never
+    return { version: 1, settings: snap.settings ?? null, data }
+  } catch {
+    return emptySnap()
+  }
+}
+
+function writeSnap(snap: Snapshot) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(snap))
+  } catch {
+    throw new Error('瀏覽器無法儲存資料（可能是無痕模式或空間不足）')
+  }
+}
+
+const localApi: typeof serverApi = {
+  loadAll: async () => readSnap(),
+  put: async (col, doc) => {
+    const snap = readSnap()
+    const list = snap.data[col] as { id: string }[]
+    const i = list.findIndex((x) => x.id === doc.id)
+    if (i >= 0) list[i] = doc
+    else list.push(doc)
+    writeSnap(snap)
+    return doc
+  },
+  remove: async (col, id) => {
+    const snap = readSnap()
+    const list = snap.data[col] as { id: string }[]
+    const i = list.findIndex((x) => x.id === id)
+    if (i < 0) throw new Error('找不到資料')
+    list.splice(i, 1)
+    writeSnap(snap)
+  },
+  saveSettings: async (s) => {
+    const snap = readSnap()
+    snap.settings = s
+    writeSnap(snap)
+    return s
+  },
+  importAll: async (snap) => {
+    const next = emptySnap()
+    next.settings = snap.settings ?? null
+    for (const c of COLS) if (Array.isArray(snap.data?.[c])) next.data[c] = snap.data[c] as never
+    writeSnap(next)
+  },
+  clearAll: async () => writeSnap(emptySnap()),
+}
+
+/** true = 靜態版，資料只存在瀏覽器 */
+export const LOCAL_ONLY = import.meta.env.VITE_STORAGE === 'local'
+
+export const api = LOCAL_ONLY ? localApi : serverApi
