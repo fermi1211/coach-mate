@@ -1,5 +1,6 @@
 // 備份檔驗證：檔案匯入與貼上文字共用，通過驗證才會取代現有資料
 import type { Collections, Settings, Snapshot } from './types'
+import { isCalendarDate } from './util'
 
 export const SNAPSHOT_VERSION = 1
 
@@ -11,7 +12,7 @@ const str: Check = (v) => typeof v === 'string'
 const nonEmpty: Check = (v) => typeof v === 'string' && v.trim() !== ''
 const numb: Check = (v) => typeof v === 'number' && Number.isFinite(v)
 const bool: Check = (v) => typeof v === 'boolean'
-const date: Check = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+const date: Check = (v) => typeof v === 'string' && isCalendarDate(v)
 const time: Check = (v) => typeof v === 'string' && /^\d{2}:\d{2}$/.test(v)
 const oneOf = (...xs: string[]): Check => (v) => typeof v === 'string' && xs.includes(v)
 const opt = (c: Check): Check => (v) => v === undefined || v === null || c(v)
@@ -172,6 +173,20 @@ const FILL: Record<keyof Collections, (today: string) => Obj> = {
   leads: (today) => ({ phone: '', source: '其他', status: 'new', note: '', createdAt: today }),
 }
 
+/**
+ * 只補「缺少」的欄位；值存在但格式不對的不動，避免蓋掉使用者的資料。
+ * 回傳補齊後的紀錄與補了哪些欄位，或第一個無法補齊的欄位。
+ * 確認補齊時也用它：以儲存裡最新的紀錄重新判斷，不會用舊快照蓋掉之後的編輯。
+ */
+export function fillMissing(col: keyof Collections, raw: unknown, today: string): { doc: { id: string }; filled: string[] } | { bad: string } {
+  if (!isObj(raw)) return { bad: 'id' }
+  const defaults = FILL[col](today)
+  const filled = Object.keys(defaults).filter((k) => raw[k] === undefined || raw[k] === null)
+  const doc = { ...raw, ...Object.fromEntries(filled.map((k) => [k, defaults[k]])) }
+  const bad = Object.entries(RULES[col]).find(([k, ok]) => !ok(doc[k]))
+  return bad ? { bad: bad[0] } : { doc: doc as { id: string }, filled }
+}
+
 export type RepairedRecord = { col: keyof Collections; doc: { id: string }; filled: string[] }
 export type BrokenRecord = { col: keyof Collections; raw: unknown; reason: string }
 export type Triage = { data: Collections; repaired: RepairedRecord[]; broken: BrokenRecord[] }
@@ -191,15 +206,11 @@ export function triageCollections(input: Partial<Record<keyof Collections, unkno
         out.broken.push({ col, raw, reason: `${where}不是物件` })
         return
       }
-      // 只補「缺少」的欄位；值存在但格式不對的不動，避免蓋掉使用者的資料
-      const defaults = FILL[col](today)
-      const filled = Object.keys(defaults).filter((k) => raw[k] === undefined || raw[k] === null)
-      const doc = { ...raw, ...Object.fromEntries(filled.map((k) => [k, defaults[k]])) }
-      const bad = Object.entries(RULES[col]).find(([k, ok]) => !ok(doc[k]))
-      if (bad) out.broken.push({ col, raw, reason: `${where}的「${fieldLabel(bad[0])}」欄位缺少或格式不對，無法自動補齊` })
+      const r = fillMissing(col, raw, today)
+      if ('bad' in r) out.broken.push({ col, raw, reason: `${where}的「${fieldLabel(r.bad)}」欄位缺少或格式不對，無法自動補齊` })
       else {
-        ;(out.data[col] as unknown[]).push(doc)
-        out.repaired.push({ col, doc: doc as { id: string }, filled })
+        ;(out.data[col] as unknown[]).push(r.doc)
+        if (r.filled.length) out.repaired.push({ col, doc: r.doc, filled: r.filled })
       }
     })
   }

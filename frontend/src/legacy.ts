@@ -4,12 +4,14 @@
 // 這裡只自動對應「看值就能確定是哪個欄位」的資料；無法判斷的放進 legacyFields，
 // 由使用者在學生編輯畫面選擇要歸到哪個欄位。原始的欄位 ID 與值都保留。
 import type { CustomField, Student } from './types'
+import { isCalendarDate } from './util'
 
 export const DEFAULT_FIELD_IDS = { gender: 'cf-gender', birthday: 'cf-birthday', job: 'cf-job' } as const
 type DefaultFieldId = (typeof DEFAULT_FIELD_IDS)[keyof typeof DEFAULT_FIELD_IDS]
 
 const DEFAULT_IDS = new Set<string>(Object.values(DEFAULT_FIELD_IDS))
-const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v)
+// 必須是日曆上真的存在的日期，2026-02-30 這種只是長得像日期的值不算
+const isDate = isCalendarDate
 
 /**
  * 判斷舊值屬於哪個內建欄位；無法確定就回傳 null。
@@ -18,6 +20,8 @@ const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v)
 export function classifyLegacy(v: string): DefaultFieldId | null {
   if (v === '男' || v === '女') return DEFAULT_FIELD_IDS.gender
   if (isDate(v)) return DEFAULT_FIELD_IDS.birthday
+  // 長得像日期卻不存在（例如 2026-02-30）：可能是打錯的生日，不自動當成職業文字
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return null
   if (v === '其他') return null
   return DEFAULT_FIELD_IDS.job
 }

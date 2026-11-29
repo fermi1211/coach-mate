@@ -3,7 +3,7 @@ import { api, LOCAL_KEY, LOCAL_ONLY } from './api'
 import { DEFAULT_FIELD_IDS, flagAmbiguousFields, recoverOrphanFields } from './legacy'
 import type { CollectionName, Collections, Settings, Snapshot } from './types'
 import { today } from './util'
-import { normalizeSettings, parseSnapshot, triageCollections, type BrokenRecord, type RepairedRecord } from './validate'
+import { fillMissing, normalizeSettings, parseSnapshot, triageCollections, type BrokenRecord, type RepairedRecord } from './validate'
 
 // 內建欄位與方案用固定 ID（見 legacy.ts）：設定還沒存過時，每次載入產生的預設值也能對上學生已填的資料
 
@@ -166,7 +166,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return { ...d, [col]: list }
       })
       // 一次寫入整批：靜態版是單次寫入，不會只存進一部分
-      return guard(api.putMany(col, docs))
+      const ok = await guard(api.putMany(col, docs))
+      if (ok) {
+        // 透過表單存過的紀錄已經是完整的，從「待確認補齊」提示中拿掉
+        const ids = new Set(docs.map((d) => d.id))
+        setIssues((x) => (x.repaired.some((r) => r.col === col && ids.has(r.doc.id)) ? { ...x, repaired: x.repaired.filter((r) => !(r.col === col && ids.has(r.doc.id))) } : x))
+      }
+      return ok
     },
     [guard],
   )
@@ -180,7 +186,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (col: CollectionName, ids: string[]) => {
       const set = new Set(ids)
       setData((d) => ({ ...d, [col]: (d[col] as { id: string }[]).filter((x) => !set.has(x.id)) }))
-      return guard(Promise.all(ids.map((id) => api.remove(col, id))))
+      const ok = await guard(Promise.all(ids.map((id) => api.remove(col, id))))
+      if (ok) {
+        // 已刪除的紀錄不再需要補齊，提示要跟著更新
+        setIssues((x) => (x.repaired.some((r) => r.col === col && set.has(r.doc.id)) ? { ...x, repaired: x.repaired.filter((r) => !(r.col === col && set.has(r.doc.id))) } : x))
+      }
+      return ok
     },
     [guard],
   )
@@ -207,12 +218,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [load],
   )
 
+  // 確認補齊：以儲存裡「現在」的紀錄重新判斷缺哪些欄位，只補仍然缺少的。
+  // 提示出現後使用者可能已經在這頁或另一個分頁編輯過，不能用載入時的快照整筆寫回。
   const acceptRepairs = useCallback(async () => {
-    const cols = [...new Set(issues.repaired.map((r) => r.col))]
-    const ok = await guard(Promise.all(cols.map((c) => api.putMany(c, issues.repaired.filter((r) => r.col === c).map((r) => r.doc)))))
-    if (ok) setIssues((x) => ({ ...x, repaired: [] }))
+    const ok = await guard(
+      (async () => {
+        const latest = await api.loadAll()
+        const t = today()
+        for (const col of [...new Set(issues.repaired.map((r) => r.col))]) {
+          const list = (latest.data?.[col] ?? []) as unknown[]
+          const docs: { id: string }[] = []
+          for (const r of issues.repaired.filter((x) => x.col === col)) {
+            const current = list.find((x) => (x as { id?: unknown })?.id === r.doc.id)
+            if (current === undefined) continue // 已被刪除
+            const res = fillMissing(col, current, t)
+            if ('doc' in res && res.filled.length) docs.push(res.doc)
+          }
+          if (docs.length) await api.putMany(col, docs as never[])
+        }
+      })(),
+    )
+    // 重新載入：畫面與提示都以儲存裡的最新內容為準
+    await load()
     return ok
-  }, [issues, guard])
+  }, [issues, guard, load])
 
   const dropBroken = useCallback(async () => {
     const cols = [...new Set(issues.broken.map((r) => r.col))]
