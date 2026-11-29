@@ -3,7 +3,7 @@ import { api, LOCAL_KEY, LOCAL_ONLY } from './api'
 import { DEFAULT_FIELD_IDS, flagAmbiguousFields, recoverOrphanFields } from './legacy'
 import type { CollectionName, Collections, Settings, Snapshot } from './types'
 import { today } from './util'
-import { fillMissing, normalizeSettings, parseSnapshot, triageCollections, type BrokenRecord, type RepairedRecord } from './validate'
+import { emptyCollections, fillMissing, normalizeSettings, parseSnapshot, triageCollections, type BrokenRecord, type RepairedRecord } from './validate'
 
 // 內建欄位與方案用固定 ID（見 legacy.ts）：設定還沒存過時，每次載入產生的預設值也能對上學生已填的資料
 
@@ -16,6 +16,7 @@ export const defaultSettings = (): Settings => ({
   minutesPerCredit: 0,
   lowRemaining: 3,
   inactiveDays: 14,
+  validityDays: 0,
   theme: 'system',
   customFields: [
     { id: DEFAULT_FIELD_IDS.gender, name: '性別', type: 'select', options: ['男', '女', '其他'] },
@@ -40,7 +41,7 @@ export const defaultSettings = (): Settings => ({
   },
 })
 
-const emptyData = (): Collections => ({ students: [], lessons: [], payments: [], leads: [] })
+const emptyData = emptyCollections
 
 type Doc<C extends CollectionName> = Collections[C][number]
 

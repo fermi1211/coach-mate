@@ -101,6 +101,9 @@ export default function SettingsPage() {
             {[30, 45, 50, 60, 90, 120].map((m) => <option key={m} value={m}>一堂 {m >= 60 ? `${m / 60} 小時` : `${m} 分鐘`}</option>)}
           </select>
         </Row>
+        <Row title="堂數效期" desc={s.validityDays ? `收費時自動算到期日：10 堂 × ${s.validityDays} 天 = ${10 * s.validityDays} 天後到期，可在收費時手動改` : '目前收費時不自動算到期日'}>
+          <span className="row"><span>每堂</span><input className="w-num" type="number" min={0} aria-label="每堂效期天數" value={s.validityDays || ''} placeholder="0" onChange={(e) => up({ validityDays: num(e.target.value) })} /> 天</span>
+        </Row>
         <Row title="堂數快用完的提醒" desc="總覽頁從剩幾堂開始提醒你該談續約">
           <span className="row"><input className="w-num" type="number" min={0} value={s.lowRemaining} onChange={(e) => up({ lowRemaining: num(e.target.value) })} /> 堂</span>
         </Row>

@@ -1,5 +1,5 @@
 // 所有商業邏輯（堂數、薪資、統計）集中在這裡，頁面只負責顯示
-import type { Collections, Lead, Lesson, LessonStatus, Settings, Student } from './types'
+import type { Collections, Lead, Lesson, LessonStatus, Payment, PaymentKind, PersonalEvent, Settings, Student } from './types'
 import { addDays, ageFrom, daysBetween, inRange, monthEnd, monthStart, sum, today } from './util'
 
 export const STATUS_LABEL: Record<LessonStatus, string> = {
@@ -22,6 +22,109 @@ export const creditsOf = (l: Lesson, s: Settings) =>
 
 export const billingOf = (st: Student, s: Settings) => st.billing ?? s.billingDefault
 
+export const BILLING_LABEL = { package: '包堂制', single: '單堂制', period: '期限制（包月）' } as const
+
+/** 算業績（銷售）的收費類型：主約、加購、包月 */
+export const SALES_KINDS: PaymentKind[] = ['package', 'addon', 'period']
+
+/** 主約：買堂數的收費或包月；加購不算主約 */
+export const isContract = (p: Payment) => (p.kind === 'package' && p.sessions > 0) || p.kind === 'period'
+
+const byDate = (a: { date: string }, b: { date: string }) => a.date.localeCompare(b.date)
+
+/** 合約在這天是否有效：包月看開始日～到期日；包堂看簽約日～到期日（沒有到期日就一直有效） */
+export function covers(p: Payment, date: string) {
+  const from = p.kind === 'period' ? (p.validFrom ?? p.date) : p.date
+  return from <= date && (!p.validUntil || date <= p.validUntil)
+}
+
+/**
+ * 某天的主約：在那天或之前簽、最後一筆。
+ * activeOnly = true 時只看那天仍在效期內的合約（例如加購只能綁有效的主約）。
+ */
+export function contractOn(studentId: string, date: string, data: Collections, kinds: PaymentKind[] = ['package', 'period'], activeOnly = false) {
+  return data.payments
+    .filter((p) => p.studentId === studentId && p.date <= date && kinds.includes(p.kind) && isContract(p) && (!activeOnly || covers(p, date)))
+    .sort(byDate)
+    .at(-1)
+}
+
+/**
+ * 一堂課的收入：依上課當天有效的合約單價計算，續約換單價後舊課不會被改算。
+ * 包堂：金額 ÷ 堂數；包月：金額 ÷ 該期實際上的堂數；沒有合約就用學生資料上的每堂費用。
+ */
+export function lessonPrice(st: Student, date: string, data: Collections) {
+  // 包月只在效期內套用；效期前、到期後的課改用當天其他有效合約或學生單價
+  const c = data.payments
+    .filter((p) => p.studentId === st.id && p.date <= date && isContract(p) && (p.kind !== 'period' || covers(p, date)))
+    .sort(byDate)
+    .at(-1)
+  if (!c) return st.pricePerLesson
+  if (c.kind === 'package') return c.amount / c.sessions
+  const from = c.validFrom ?? c.date
+  const to = c.validUntil ?? '9999-12-31'
+  const n = data.lessons.filter((l) => l.studentId === st.id && consumes(l) && inRange(l.date, from, to)).length
+  return n ? c.amount / n : st.pricePerLesson
+}
+
+/** 收費時依堂數自動算到期日（設定「每堂效期」為 0 時不算） */
+export const expiryFor = (date: string, sessions: number, s: Settings) =>
+  s.validityDays > 0 && sessions > 0 ? addDays(date, sessions * s.validityDays) : undefined
+
+/** 包月的到期日：從開始日起算 n 個月的前一天，例如 1/15 起 1 個月 → 2/14 */
+export function periodEnd(from: string, months: number) {
+  const [y, m, d] = from.split('-').map(Number)
+  const target = new Date(y, m - 1 + months, 1)
+  const last = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()
+  target.setDate(Math.min(d, last))
+  const iso = `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}-${String(target.getDate()).padStart(2, '0')}`
+  return addDays(iso, -1)
+}
+
+// ---------- 撞時段 ----------
+
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
+
+/** 日期＋時間換成絕對分鐘數，跨午夜的時段才比得出來 */
+const absMin = (date: string, start: string) => {
+  const [y, m, d] = date.split('-').map(Number)
+  return Date.UTC(y, m - 1, d) / 60000 + toMin(start)
+}
+
+/**
+ * 找出跟指定時段重疊的課與個人行程（已取消的課不算）；skip 是表單自己正在編輯的 ID。
+ * 以完整的起訖日期時間比對：前一天 23:30 開始的 60 分鐘行程，會和隔天 00:15 的課相撞。
+ */
+export function findConflicts(dates: string[], start: string, duration: number, data: Collections, skip: Set<string>) {
+  const ranges = dates.map((d) => {
+    const a = absMin(d, start)
+    return [a, a + duration] as const
+  })
+  // 只需要比對前後一天內的項目
+  const near = new Set(dates.flatMap((d) => [addDays(d, -1), d, addDays(d, 1)]))
+  const hit = (x: { id: string; date: string; start: string; duration: number }) => {
+    if (skip.has(x.id) || !near.has(x.date)) return false
+    const c = absMin(x.date, x.start)
+    return ranges.some(([a, b]) => a < c + x.duration && c < b)
+  }
+  const order = (x: { date: string; start: string }, y: { date: string; start: string }) => (x.date + x.start).localeCompare(y.date + y.start)
+  return {
+    lessons: data.lessons.filter((l) => l.status !== 'cancelled' && hit(l)).sort(order),
+    events: data.events.filter(hit).sort(order),
+  }
+}
+
+export const EVENT_KIND_LABEL: Record<PersonalEvent['kind'], string> = { training: '自主訓練', personal: '私事' }
+
+// ---------- 介紹 ----------
+
+/** 這位學生介紹來的人數與他們帶來的收入 */
+export function referralsOf(st: Student, data: Collections) {
+  const list = data.students.filter((x) => x.referrerId === st.id)
+  const ids = new Set(list.map((x) => x.id))
+  return { list, income: sum(data.payments.filter((p) => ids.has(p.studentId)), (p) => p.amount) }
+}
+
 export type StudentStats = {
   purchased: number
   used: number
@@ -29,6 +132,8 @@ export type StudentStats = {
   periodTotal: number
   renewals: number
   value: number
+  /** 期限制：最新一期的到期日 */
+  periodUntil?: string
   lastLesson?: string
   nextLesson?: string
   totalAttended: number
@@ -45,6 +150,8 @@ export function studentStats(st: Student, data: Collections, s: Settings): Stude
   const latest = packages.at(-1)
   const usedSinceLatest = latest ? sum(usedLessons.filter((l) => l.date >= latest.date), (l) => creditsOf(l, s)) : used
   const periodTotal = Math.max(remaining + usedSinceLatest, remaining)
+  const contracts = pays.filter(isContract)
+  const lastPeriod = pays.filter((p) => p.kind === 'period').sort(byDate).at(-1)
   const t = today()
   const past = usedLessons.map((l) => l.date).filter((d) => d <= t).sort()
   const future = lessons.filter((l) => l.status === 'scheduled' && l.date >= t).map((l) => l.date).sort()
@@ -53,8 +160,9 @@ export function studentStats(st: Student, data: Collections, s: Settings): Stude
     used,
     remaining,
     periodTotal,
-    renewals: Math.max(0, packages.length - 1),
+    renewals: Math.max(0, contracts.length - 1),
     value: sum(pays, (p) => p.amount),
+    periodUntil: lastPeriod ? (lastPeriod.validUntil ?? undefined) : undefined,
     lastLesson: past.at(-1),
     nextLesson: future[0],
     totalAttended: usedLessons.length + (st.priorLessons ?? 0),
@@ -65,6 +173,7 @@ export type StudentGroup = 'active' | 'renew' | 'archived'
 
 export function studentGroup(st: Student, stats: StudentStats, s: Settings): StudentGroup {
   if (st.archived) return 'archived'
+  if (billingOf(st, s) === 'period') return stats.periodUntil && stats.periodUntil < today() ? 'renew' : 'active'
   if (billingOf(st, s) === 'package' && stats.purchased > 0 && stats.remaining <= 0) return 'renew'
   return 'active'
 }
@@ -119,12 +228,12 @@ export function salaryFor(month: string, data: Collections, s: Settings, include
       (consumes(l) || (includeScheduled && l.status === 'scheduled')),
   )
   const lessonCount = lessons.length
-  const revenue = sum(lessons, (l) => company.get(l.studentId!)!.pricePerLesson)
+  const revenue = sum(lessons, (l) => lessonPrice(company.get(l.studentId!)!, l.date, data))
   const rate = tierRate(lessonCount, r)
   const lessonPay = r.mode === 'sales' ? 0 : revenue * rate
 
   const salesPays = data.payments.filter(
-    (p) => company.has(p.studentId) && p.kind === 'package' && inRange(p.date, from, to),
+    (p) => company.has(p.studentId) && SALES_KINDS.includes(p.kind) && inRange(p.date, from, to),
   )
   const sales = sum(salesPays, (p) => p.amount)
   const sb = r.mode === 'lesson' ? { bonus: 0, label: '' } : salesBonus(sales, r)
@@ -186,7 +295,7 @@ export function venueCosts(month: string, data: Collections, s: Settings) {
     const cost =
       v.costType === 'perLesson'
         ? ls.length * v.costValue
-        : sum(ls, (l) => (self.get(l.studentId!)!.pricePerLesson * v.costValue) / 100)
+        : sum(ls, (l) => (lessonPrice(self.get(l.studentId!)!, l.date, data) * v.costValue) / 100)
     return { venue: v, count: ls.length, cost }
   })
   return { rows: rows.filter((r) => r.count > 0), total: sum(rows, (r) => r.cost), count: lessons.length }
@@ -228,7 +337,7 @@ export function conversion(leads: Lead[]) {
 
 export function lowRemaining(data: Collections, s: Settings) {
   return data.students
-    .filter((st) => !st.archived && billingOf(st, s) === 'package')
+    .filter((st) => !st.archived && !st.substitute && billingOf(st, s) === 'package')
     .map((st) => ({ st, stats: studentStats(st, data, s) }))
     .filter((x) => x.stats.purchased > 0 && x.stats.remaining > 0 && x.stats.remaining <= s.lowRemaining)
     .sort((a, b) => a.stats.remaining - b.stats.remaining)
@@ -237,7 +346,7 @@ export function lowRemaining(data: Collections, s: Settings) {
 export function inactive(data: Collections, s: Settings) {
   const t = today()
   return data.students
-    .filter((st) => !st.archived)
+    .filter((st) => !st.archived && !st.substitute)
     .map((st) => ({ st, stats: studentStats(st, data, s) }))
     .filter((x) => x.stats.lastLesson && !x.stats.nextLesson && daysBetween(x.stats.lastLesson, t) >= s.inactiveDays)
     .map((x) => ({ ...x, days: daysBetween(x.stats.lastLesson!, t) }))
@@ -246,7 +355,9 @@ export function inactive(data: Collections, s: Settings) {
 
 // ---------- 客群 ----------
 
-export function distribution(students: Student[], s: Settings) {
+export function distribution(all: Student[], s: Settings) {
+  // 代課學生不是自己的客群
+  const students = all.filter((x) => !x.substitute)
   const out: { title: string; rows: { label: string; count: number }[] }[] = []
   const total = students.length
   const birthField = s.customFields.find((f) => f.type === 'date' && /生日/.test(f.name))
@@ -294,7 +405,7 @@ export type RankKind = 'lessons' | 'spend' | 'attendance' | 'bought'
 
 export function ranking(kind: RankKind, from: string, to: string, data: Collections, includeZero: boolean) {
   const rows = data.students
-    .filter((st) => !st.archived)
+    .filter((st) => !st.archived && !st.substitute)
     .map((st) => {
       const ls = data.lessons.filter((l) => l.studentId === st.id && l.kind === 'lesson' && inRange(l.date, from, to) && l.date <= today())
       const ps = data.payments.filter((p) => p.studentId === st.id && inRange(p.date, from, to))
@@ -335,3 +446,54 @@ export function yearly(year: number, data: Collections, s: Settings) {
 }
 
 export const weekOf = (d: string) => Array.from({ length: 7 }, (_, i) => addDays(d, i))
+
+// ---------- 月度回顧 ----------
+
+export const LESSON_STATUSES: LessonStatus[] = ['scheduled', 'attended', 'late', 'absent', 'deduct', 'cancelled']
+
+export function monthReview(month: string, data: Collections, s: Settings) {
+  const from = monthStart(month)
+  const to = monthEnd(month)
+  const ls = data.lessons.filter((l) => l.kind === 'lesson' && inRange(l.date, from, to))
+  const byStatus = Object.fromEntries(LESSON_STATUSES.map((k) => [k, ls.filter((l) => l.status === k).length])) as Record<LessonStatus, number>
+  const consumed = ls.filter(consumes)
+  const pays = paymentsIn(data, from, to)
+  const sales = pays.filter((p) => SALES_KINDS.includes(p.kind))
+  // 每位學生的第一筆主約：之後的主約才算續約
+  const firstContract = new Map<string, string>()
+  for (const p of [...data.payments].filter(isContract).sort(byDate)) if (!firstContract.has(p.studentId)) firstContract.set(p.studentId, p.id)
+  const contracts = sales.filter(isContract)
+  const renewals = contracts.filter((p) => firstContract.get(p.studentId) !== p.id)
+  const newStudents = data.students.filter((x) => inRange(x.createdAt, from, to))
+  const settled = byStatus.attended + byStatus.late + byStatus.absent + byStatus.deduct
+  const counts = new Map<string, number>()
+  for (const l of consumed) counts.set(l.studentId!, (counts.get(l.studentId!) ?? 0) + 1)
+  const top = [...counts]
+    .map(([id, n]) => ({ st: data.students.find((x) => x.id === id), n }))
+    .filter((x): x is { st: Student; n: number } => !!x.st)
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 5)
+  const th = takeHome(month, data, s)
+  return {
+    from,
+    to,
+    byStatus,
+    lessonCount: consumed.length,
+    hours: sum(consumed, (l) => l.duration) / 60,
+    attendance: settled ? (byStatus.attended + byStatus.late) / settled : 0,
+    activeStudents: counts.size,
+    income: sum(pays, (p) => p.amount),
+    payCount: pays.length,
+    sales: sum(sales, (p) => p.amount),
+    salesCount: sales.length,
+    newContracts: contracts.length - renewals.length,
+    renewals: renewals.length,
+    addons: sales.filter((p) => p.kind === 'addon').length,
+    newStudents,
+    referred: newStudents.filter((x) => x.referrerId),
+    assessments: data.lessons.filter((l) => l.kind === 'assessment' && l.status !== 'cancelled' && inRange(l.date, from, to)).length,
+    events: data.events.filter((e) => inRange(e.date, from, to)).length,
+    takeHome: th.total,
+    top,
+  }
+}

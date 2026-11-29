@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { paymentsIn, salaryFor, venueCosts } from '../calc'
-import { METHOD_LABEL, PAY_KIND_SHORT, PaymentForm } from '../forms'
+import { METHOD_LABEL, paymentDetail, PaymentForm } from '../forms'
 import { useStore } from '../store'
 import type { Payment } from '../types'
 import { Avatar, Card, Empty, Icon, PageHead, Segmented, Stat, Tag, useNav } from '../ui'
@@ -71,7 +71,7 @@ export default function Billing() {
                     <div className="grow">
                       <strong>{nameOf(p.studentId)}</strong>
                       <p>
-                        {[fmtMD(p.date), `${PAY_KIND_SHORT[p.kind]}${p.sessions > 0 && p.kind === 'package' ? ` ${p.sessions} 堂` : ''}`, METHOD_LABEL[p.method], p.note].filter(Boolean).join(' · ')}
+                        {[fmtMD(p.date), paymentDetail(p, data), METHOD_LABEL[p.method], p.note].filter(Boolean).join(' · ')}
                       </p>
                     </div>
                     <span className="amount">{money(p.amount)}</span>

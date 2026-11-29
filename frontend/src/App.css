@@ -9,6 +9,8 @@
   position: sticky; top: 0; height: 100vh; height: 100dvh;
   display: flex; flex-direction: column; padding: 31px 18px 20px;
   background: var(--rail); border-right: 1px solid var(--line);
+  /* 橫向手機等矮視窗：導覽列本身可以捲動，所有入口都碰得到 */
+  overflow-y: auto; overscroll-behavior: contain;
 }
 .brand { display: flex; align-items: center; gap: 11px; margin: 1px 8px 40px; font-weight: 760; letter-spacing: -0.02em; font-size: 17px; white-space: nowrap; }
 .brand small { display: block; font-size: 11px; color: var(--muted); font-weight: 500; letter-spacing: 0.01em; }
@@ -487,4 +489,54 @@ button.swatch.on { border-color: var(--ink); }
   .topbar { min-height: 49px; padding-block: 2px; position: static; }
   .dock { padding-block: 2px 3px; }
   .dock-nav button { min-height: 43px; }
+}
+/* ---------- 個人行程 ---------- */
+.event.personal { border-style: dashed; background: var(--surface); }
+.day i em.ev { background: #12a594; border-radius: 1px; }
+
+/* ---------- 學生詳情 ---------- */
+.link-btn { border: 0; background: none; padding: 0; min-height: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.link-btn:hover strong { text-decoration: underline; }
+.rel-row { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 6px; margin-top: 6px; }
+.rel-row input { min-width: 0; }
+@media (max-width: 520px) { .rel-row { grid-template-columns: 1fr 1fr; } }
+.thumb { padding: 0; border-radius: 8px; overflow: hidden; width: 48px; height: 48px; flex-shrink: 0; min-height: 0; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb-lg { max-width: 160px; max-height: 160px; border-radius: 8px; }
+.photo-full { max-width: 100%; border-radius: 8px; display: block; margin: 0 auto; }
+.trend { width: 100%; height: auto; display: block; }
+.trend .grid { stroke: var(--line); stroke-width: 1; }
+.trend .line { fill: none; stroke: var(--blue); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.trend .pt { fill: var(--surface); stroke: var(--blue); stroke-width: 2; }
+.trend text { fill: var(--muted); font-size: 11px; }
+.workout { padding: 12px 0; }
+.workout-items { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.workout-items li > span.grow { margin-right: 8px; }
+.workout-head, .workout-row { display: grid; grid-template-columns: 2fr 64px 1fr 1fr auto; gap: 6px; align-items: center; }
+.workout-row { margin-bottom: 6px; }
+.workout-row input { min-width: 0; }
+@media (max-width: 520px) {
+  .workout-head { display: none; }
+  .workout-row { grid-template-columns: 1fr 1fr; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  .workout-row > input:first-child { grid-column: 1 / -1; }
+}
+
+/* ---------- 月度回顧 ---------- */
+.up { color: var(--green); }
+.down { color: var(--red); }
+
+/* ---------- 拍照帶入 ---------- */
+.scan-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; }
+.scan-result { flex-basis: 100%; }
+.scan-text { white-space: pre-wrap; font-size: 12px; max-height: 160px; overflow: auto; background: var(--soft); padding: 8px; border-radius: 8px; margin: 6px 0 0; }
+
+/* 電腦版版面但視窗很矮（例如手機橫向 844×390）：縮小側欄間距，讓六個入口盡量一次放得下 */
+@media (max-height: 560px) and (min-width: 841px) {
+  .rail { padding: 14px 14px 12px; }
+  .brand { margin: 0 6px 14px; }
+  .brandmark { width: 32px; height: 32px; font-size: 17px; border-radius: 11px; }
+  .rail-nav { gap: 3px; }
+  .rail-nav button { height: 40px; }
+  .rail-icon { width: 27px; height: 27px; }
+  .rail-note { display: none; }
 }

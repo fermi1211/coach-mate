@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { weekOf } from '../calc'
-import { LessonForm } from '../forms'
+import { EventForm, LessonForm } from '../forms'
 import { useStore } from '../store'
 import { Timeline } from '../Timeline'
-import type { Lead, Lesson } from '../types'
+import type { Lead, Lesson, PersonalEvent } from '../types'
 import { Avatar, Card, Empty, Icon, PageHead, Stat, Tag, useIntent } from '../ui'
 import { addDays, fmtMD, parseISO, today, weekdayOf, weekStart, WEEKDAYS } from '../util'
 
@@ -13,6 +13,7 @@ export default function Schedule() {
   const [day, setDay] = useState(t)
   const [editing, setEditing] = useState<Lesson | null>(null)
   const [creating, setCreating] = useState<Lesson['kind'] | null>(null)
+  const [eventForm, setEventForm] = useState<PersonalEvent | 'new' | null>(null)
   useIntent('new', useCallback(() => setCreating('lesson'), []))
   // 每分鐘更新一次現在時間，檢測一結束就會出現成交詢問
   const [now, setNow] = useState(() => new Date())
@@ -33,6 +34,8 @@ export default function Schedule() {
   const days = weekOf(ws)
   const inDay = (d: string) => data.lessons.filter((l) => l.date === d).sort((a, b) => a.start.localeCompare(b.start))
   const list = inDay(day)
+  const eventsIn = (d: string) => data.events.filter((e) => e.date === d)
+  const dayEvents = eventsIn(day)
 
   // 已上完但還沒回報結果的檢測（還沒開始或進行中的不問）
   const unresolved = data.lessons
@@ -55,6 +58,7 @@ export default function Schedule() {
         sub={`${fmtMD(ws)} – ${fmtMD(addDays(ws, 6))} · 每週課程`}
         actions={
           <>
+            <button type="button" onClick={() => setEventForm('new')}>個人行程</button>
             <button type="button" onClick={() => setCreating('assessment')}>排檢測</button>
             <button type="button" className="primary" onClick={() => setCreating('lesson')}><Icon name="plus" size={17} /> 排課</button>
           </>
@@ -76,18 +80,19 @@ export default function Schedule() {
         <div className="week">
           {days.map((d, i) => {
             const n = inDay(d).filter(active).length
+            const ne = eventsIn(d).length
             return (
               <button
                 key={d}
                 type="button"
                 className={`day ${d === day ? 'on' : ''} ${d === t ? 'today' : ''}`}
                 aria-pressed={d === day}
-                aria-label={`${fmtMD(d)} 星期${WEEKDAYS[i]}${d === t ? '（今天）' : ''}，${n} 堂`}
+                aria-label={`${fmtMD(d)} 星期${WEEKDAYS[i]}${d === t ? '（今天）' : ''}，${n} 堂${ne ? `、${ne} 個個人行程` : ''}`}
                 onClick={() => setDay(d)}
               >
                 <span>週{WEEKDAYS[i]}</span>
                 <b>{Number(d.slice(8))}</b>
-                <i aria-hidden="true">{Array.from({ length: Math.min(n, 3) }, (_, k) => <em key={k} />)}</i>
+                <i aria-hidden="true">{Array.from({ length: Math.min(n, 3) }, (_, k) => <em key={k} />)}{ne > 0 && <em className="ev" />}</i>
               </button>
             )
           })}
@@ -97,14 +102,14 @@ export default function Schedule() {
       <div className="panel-grid">
         <div className="stack">
           <Card title={dayTitle} extra={<Tag>{list.filter(active).length} 堂</Tag>}>
-            {list.length === 0 ? (
+            {list.length === 0 && dayEvents.length === 0 ? (
               <Empty icon="schedule" title="當天沒有安排" action={<button type="button" className="primary" onClick={() => setCreating('lesson')}><Icon name="plus" size={17} /> 排課</button>}>
                 可以安排課程或檢測。
               </Empty>
             ) : (
               <>
-                <Timeline lessons={list} onEdit={setEditing} controls />
-                <p className="note">已出席、遲到與扣課會扣堂。缺席、取消及檢測不扣堂。</p>
+                <Timeline lessons={list} onEdit={setEditing} controls events={dayEvents} onEditEvent={setEventForm} />
+                <p className="note">已出席、遲到與扣課會扣堂。缺席、取消及檢測不扣堂。個人行程不扣堂也不計薪，撞到課只會提醒。</p>
               </>
             )}
           </Card>
@@ -136,6 +141,7 @@ export default function Schedule() {
       </div>
 
       {editing && <LessonForm lesson={editing} onClose={() => setEditing(null)} />}
+      {eventForm && <EventForm event={eventForm === 'new' ? undefined : eventForm} date={day >= t ? day : t} onClose={() => setEventForm(null)} />}
       {creating && <LessonForm kind={creating} date={day >= t ? day : t} onClose={() => setCreating(null)} />}
     </>
   )

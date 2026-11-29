@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { billingOf, studentGroup, studentStats, type StudentGroup } from '../calc'
+import { StudentDetail } from '../detail'
 import { PaymentForm, StudentForm } from '../forms'
 import { useStore } from '../store'
 import type { Student } from '../types'
@@ -15,6 +16,8 @@ export default function Students() {
   const [tag, setTag] = useState<string>()
   const [editing, setEditing] = useState<Student | 'new' | null>(null)
   const [paying, setPaying] = useState<string>()
+  const [viewing, setViewing] = useState<string>()
+  const viewed = data.students.find((s) => s.id === viewing)
   useIntent('new', useCallback(() => setEditing('new'), []))
 
   const rows = useMemo(
@@ -91,11 +94,14 @@ export default function Students() {
         ) : (
           <ul className="list student-list">
             {filtered.map(({ st, stats }) => {
-              const single = billingOf(st, settings) === 'single'
+              const b = billingOf(st, settings)
+              const single = b === 'single'
+              const period = b === 'period'
+              const periodLeft = period && stats.periodUntil ? daysBetween(t, stats.periodUntil) : null
               const idle = stats.lastLesson && !stats.nextLesson ? daysBetween(stats.lastLesson, t) : 0
-              const lowWarn = !single && stats.remaining > 0 && stats.remaining <= settings.lowRemaining
+              const lowWarn = b === 'package' && stats.remaining > 0 && stats.remaining <= settings.lowRemaining
               const info = [
-                single ? '單堂制' : '',
+                single ? '單堂制' : period ? '期限制' : '',
                 `已上 ${stats.totalAttended} 堂`,
                 stats.renewals > 0 ? `續約 ${stats.renewals} 次` : '',
                 st.expiresOn ? `${st.expiresOn} 到期` : '',
@@ -105,12 +111,14 @@ export default function Students() {
                   <Avatar name={st.name} />
                   <div className="grow">
                     <div className="label-row">
-                      <strong>{st.name}</strong>
+                      <button type="button" className="link-btn" onClick={() => setViewing(st.id)}><strong>{st.name}</strong></button>
+                      {st.substitute && <Tag tone="violet">代課</Tag>}
                       {st.tags.map((id) => {
                         const tg = settings.tags.find((x) => x.id === id)
                         return tg && <TagChip key={id} name={tg.name} color={tg.color} />
                       })}
                       {lowWarn && <Tag tone="amber">可能不續約</Tag>}
+                      {periodLeft !== null && periodLeft >= 0 && periodLeft <= 7 && <Tag tone="amber">包月剩 {periodLeft} 天</Tag>}
                       {idle >= settings.inactiveDays && !st.archived && <Tag tone="gray">{idle} 天沒上課</Tag>}
                       {st.archived && <Tag tone="gray">封存</Tag>}
                     </div>
@@ -118,6 +126,10 @@ export default function Students() {
                   </div>
                   {single ? (
                     <div className="student-count">單堂制</div>
+                  ) : period ? (
+                    <div className={`student-count ${periodLeft === null || periodLeft < 0 ? 'zero' : periodLeft <= 7 ? 'low' : ''}`}>
+                      {stats.periodUntil ? <>包月至 <b>{stats.periodUntil.slice(5).replace('-', '/')}</b></> : '尚未包月'}
+                    </div>
                   ) : (
                     <div className={`student-count ${stats.remaining <= 0 ? 'zero' : lowWarn ? 'low' : ''}`}>
                       <b>{stats.remaining}</b> / {stats.periodTotal} 堂
@@ -125,6 +137,7 @@ export default function Students() {
                     </div>
                   )}
                   <div className="row-actions">
+                    <button type="button" className="sm" onClick={() => setViewing(st.id)}>詳情</button>
                     <button type="button" className="sm" onClick={() => setPaying(st.id)}>{single ? '記收費' : '續約'}</button>
                     <button type="button" className="sm" onClick={() => setEditing(st)}>編輯</button>
                   </div>
@@ -136,6 +149,7 @@ export default function Students() {
       </Card>
 
       {editing && <StudentForm student={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
+      {viewed && <StudentDetail student={viewed} onClose={() => setViewing(undefined)} onEdit={() => { setViewing(undefined); setEditing(viewed) }} />}
       {paying && <PaymentForm studentId={paying} onClose={() => setPaying(undefined)} />}
     </>
   )

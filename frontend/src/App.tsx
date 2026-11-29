@@ -8,7 +8,7 @@ import Schedule from './pages/Schedule'
 import SettingsPage from './pages/Settings'
 import Students from './pages/Students'
 import { LOCAL_ONLY } from './api'
-import { LeadForm, LessonForm, PaymentForm, StudentForm } from './forms'
+import { EventForm, LeadForm, LessonForm, PaymentForm, StudentForm } from './forms'
 import { useStore } from './store'
 import { Icon, Modal, NavCtx, type IconName, type Page } from './ui'
 
@@ -21,7 +21,7 @@ const PAGES: { id: Page; label: string }[] = [
   { id: 'settings', label: '設定' },
 ]
 
-type QuickForm = 'quick' | 'student' | 'lesson' | 'assessment' | 'payment' | 'lead'
+type QuickForm = 'quick' | 'student' | 'lesson' | 'assessment' | 'event' | 'payment' | 'lead'
 
 /** 手機頂部右側按鈕：各頁的主要新增動作 */
 const TOP_ACTION: Record<Page, { label: string; form: QuickForm; icon: IconName }> = {
@@ -37,6 +37,8 @@ const QUICK_ITEMS: [Exclude<QuickForm, 'quick'>, string][] = [
   ['student', '新增學生'],
   ['lesson', '排課'],
   ['assessment', '排檢測'],
+  // 手機版沒有頁面上的動作按鈕，個人行程從這裡新增
+  ['event', '個人行程'],
   ['payment', '新增收費'],
   ['lead', '新增名單'],
 ]
@@ -151,6 +153,7 @@ export default function App() {
       {quick === 'student' && <StudentForm onClose={closeQuick} />}
       {quick === 'lesson' && <LessonForm onClose={closeQuick} />}
       {quick === 'assessment' && <LessonForm kind="assessment" onClose={closeQuick} />}
+      {quick === 'event' && <EventForm onClose={closeQuick} />}
       {quick === 'payment' && <PaymentForm onClose={closeQuick} />}
       {quick === 'lead' && <LeadForm onClose={closeQuick} />}
     </NavCtx.Provider>

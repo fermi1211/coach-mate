@@ -1,6 +1,7 @@
-// 示範資料：12 位學生、半年的課、9 筆名單
+// 示範資料：13 位學生、半年的課、9 筆名單，另含 InBody、菜單、個人行程
+import { periodEnd } from './calc'
 import { defaultSettings } from './store'
-import type { Lead, Lesson, LessonStatus, Payment, Settings, Snapshot, Student } from './types'
+import type { Lead, Lesson, LessonStatus, Measurement, Payment, PersonalEvent, Settings, Snapshot, Student, Workout } from './types'
 import { addDays, addMonths, today, uid, weekStart } from './util'
 
 function rng(seed: number) {
@@ -34,6 +35,7 @@ export function buildDemo(): Snapshot {
     venues,
     tags,
     defaultDuration: 60,
+    validityDays: 14,
     salary: {
       mode: 'both',
       baseRate: 50,
@@ -173,5 +175,65 @@ export function buildDemo(): Snapshot {
   lessons.push({ id: uid(), kind: 'assessment', leadId: he.id, date: addDays(t, -2), start: '12:30', duration: 60, venueId: venues[0].id, status: 'attended', note: '' })
   lessons.push({ id: uid(), kind: 'assessment', leadId: leads[4].id, date: addDays(t, 2), start: '18:00', duration: 60, venueId: venues[1].id, status: 'scheduled', note: '' })
 
-  return { version: 1, settings, data: { students, lessons, payments, leads } }
+  // ---- 新功能的示範：介紹人、代課、加購、包月、InBody、菜單、個人行程 ----
+  const byName = (n: string) => students.find((s) => s.name === n)!
+  const wang = byName('王柏翰')
+  byName('吳孟儒').referrerId = wang.id
+  byName('李思穎').referrerId = wang.id
+  byName('林佳蓉').relations = [{ id: uid(), name: '林媽媽', relation: '媽媽', phone: '0912345678' }]
+  byName('劉宜靜').substitute = true
+  const zhang = byName('張家豪')
+  const mainZhang = payments.filter((p) => p.studentId === zhang.id && p.kind === 'package').at(-1)
+  if (mainZhang) {
+    const d = addDays(mainZhang.date, 10) < t ? addDays(mainZhang.date, 10) : t
+    payments.push({ id: uid(), studentId: zhang.id, date: d, amount: 4500, method: 'transfer', kind: 'addon', sessions: 5, note: '加購 5 堂', parentId: mainZhang.id })
+  }
+  // 期限制（包月）學生：每月一期，期間內不限堂數
+  const pm: Student = {
+    id: uid(), name: '蘇柏宇', phone: '0933222111', pricePerLesson: 800, billing: 'period', owner: 'self', tags: [],
+    fields: { [gender.id]: '男', [job.id]: '工程師' }, note: '包月，每週約 3 次', archived: false, referrerId: wang.id, createdAt: addMonths(t, -2),
+  }
+  students.push(pm)
+  for (let m = 2; m >= 0; m--) {
+    const from = addDays(t, -m * 30 - 10)
+    const until = periodEnd(from, 1)
+    payments.push({ id: uid(), studentId: pm.id, date: from, amount: 9000, method: 'transfer', kind: 'period', sessions: 0, note: '', validFrom: from, validUntil: until })
+    for (let k = 0; k < 30; k += 2 + (k % 3)) {
+      const date = addDays(from, k)
+      if (date > addDays(t, 7) || date > until) continue
+      lessons.push({ id: uid(), kind: 'lesson', studentId: pm.id, date, start: '20:00', duration: 60, venueId: venues[0].id, status: date < t ? 'attended' : 'scheduled', note: '' })
+    }
+  }
+  pm.expiresOn = payments.filter((p) => p.studentId === pm.id).at(-1)!.validUntil
+
+  const measurements: Measurement[] = []
+  for (const [st, w0, f0, m0] of [[byName('吳孟儒'), 64, 31, 22], [byName('林佳蓉'), 58, 27, 21.5], [wang, 78, 18, 35]] as const) {
+    for (let i = 0; i < 5; i++) {
+      const w = Math.round((w0 - i * 0.8 + r()) * 10) / 10
+      measurements.push({
+        id: uid(), studentId: st.id, date: addDays(start, i * 30 + 3), weight: w, bodyFat: Math.round((f0 - i * 0.9 + r() * 0.5) * 10) / 10,
+        muscle: Math.round((m0 + i * 0.3) * 10) / 10, bmi: Math.round((w / (st === wang ? 1.78 : 1.62) ** 2) * 10) / 10, visceral: Math.max(3, 9 - i), note: '',
+      })
+    }
+  }
+  const workouts: Workout[] = [
+    { id: uid(), studentId: wang.id, date: addDays(t, -7), title: '下肢＋核心', note: '深蹲注意膝蓋不內夾', items: [
+      { name: '背蹲舉', sets: 5, reps: '5', weight: '100kg' }, { name: '羅馬尼亞硬舉', sets: 4, reps: '8', weight: '80kg' },
+      { name: '保加利亞分腿蹲', sets: 3, reps: '10', weight: '16kg 啞鈴' }, { name: '棒式', sets: 3, reps: '60 秒', weight: '' },
+    ] },
+    { id: uid(), studentId: wang.id, date: addDays(t, -3), title: '上肢推', note: '', items: [
+      { name: '臥推', sets: 5, reps: '5', weight: '85kg' }, { name: '肩推', sets: 4, reps: '8', weight: '20kg 啞鈴' }, { name: '雙槓撐體', sets: 3, reps: '力竭', weight: '' },
+    ] },
+    { id: uid(), studentId: byName('吳孟儒').id, date: addDays(t, -2), title: '全身循環', note: '心率維持 140 上下', items: [
+      { name: '壺鈴擺盪', sets: 4, reps: '15', weight: '12kg' }, { name: '划船機', sets: 4, reps: '500m', weight: '' }, { name: '伏地挺身', sets: 3, reps: '12', weight: '' },
+    ] },
+  ]
+  const ws = weekStart(t)
+  const sid = uid()
+  const events: PersonalEvent[] = [
+    ...[0, 1, 2, 3].map((i) => ({ id: uid(), title: '自己練胸背', kind: 'training' as const, date: addDays(ws, 1 + i * 7), start: '13:00', duration: 90, note: '', seriesId: sid })),
+    { id: uid(), title: '看牙醫', kind: 'personal', date: addDays(t, 1), start: '16:00', duration: 60, note: '' },
+  ]
+
+  return { version: 1, settings, data: { students, lessons, payments, leads, measurements, workouts, events } }
 }
