@@ -5,3 +5,6 @@ dist/
 .env
 backend/coach.db*
 dist-static/
+
+# QA 報告與其他文件只留在本機，不推上 GitHub
+docs/
