@@ -186,7 +186,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (col: CollectionName, ids: string[]) => {
       const set = new Set(ids)
       setData((d) => ({ ...d, [col]: (d[col] as { id: string }[]).filter((x) => !set.has(x.id)) }))
-      return guard(Promise.all(ids.map((id) => api.remove(col, id))))
+      const ok = await guard(Promise.all(ids.map((id) => api.remove(col, id))))
+      if (ok) {
+        // 已刪除的紀錄不再需要補齊，提示要跟著更新
+        setIssues((x) => (x.repaired.some((r) => r.col === col && set.has(r.doc.id)) ? { ...x, repaired: x.repaired.filter((r) => !(r.col === col && set.has(r.doc.id))) } : x))
+      }
+      return ok
     },
     [guard],
   )
