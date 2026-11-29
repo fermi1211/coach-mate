@@ -3,7 +3,7 @@ import { billingOf, studentGroup, studentStats, type StudentGroup } from '../cal
 import { PaymentForm, StudentForm } from '../forms'
 import { useStore } from '../store'
 import type { Student } from '../types'
-import { Card, Empty, PageHead, Segmented, TagChip, useIntent } from '../ui'
+import { Avatar, Card, Empty, Icon, Meter, PageHead, Segmented, Tag, TagChip, useIntent } from '../ui'
 import { daysBetween, today } from '../util'
 
 type Tab = StudentGroup | 'all'
@@ -38,78 +38,95 @@ export default function Students() {
 
   const tagCounts = settings.tags.map((tg) => ({ ...tg, n: rows.filter((r) => !r.st.archived && r.st.tags.includes(tg.id)).length })).filter((x) => x.n)
 
+  const shown = (n: number) => `${n} 位`
   return (
     <>
       <PageHead
         title="學生"
-        sub={`在檔 ${count('active') + count('renew')} 位（含待續約 ${count('renew')} 位）・封存 ${count('archived')} 位`}
-        actions={<button type="button" className="primary" onClick={() => setEditing('new')}>＋ 新增學生</button>}
+        sub={`在檔 ${count('active') + count('renew')} 位（含待續約 ${count('renew')} 位） · 封存 ${count('archived')} 位`}
+        actions={<button type="button" className="primary" onClick={() => setEditing('new')}><Icon name="plus" size={17} /> 新增學生</button>}
       />
-      <input className="search" type="search" placeholder="找學生（姓名或電話）" value={q} onChange={(e) => setQ(e.target.value)} />
-      <div className="toolbar">
+      <div className="student-tool">
+        <label className="search">
+          <Icon name="search" />
+          <input type="search" aria-label="找學生" placeholder="搜尋姓名或電話" value={q} onChange={(e) => setQ(e.target.value)} />
+        </label>
         <Segmented
+          label="學生狀態"
           value={tab}
           onChange={setTab}
           options={[['active', '在檔'], ['renew', `待續約 ${count('renew')}`], ['archived', '封存'], ['all', '全部']]}
         />
       </div>
       {tagCounts.length > 0 && (
-        <div className="chips-row">
+        <div className="chips-row" role="group" aria-label="標籤篩選">
           {tagCounts.map((tg) => (
-            <button key={tg.id} type="button" className={`pill ${tag === tg.id ? 'on' : ''}`} style={{ ['--c' as string]: tg.color }} onClick={() => setTag(tag === tg.id ? undefined : tg.id)}>
-              {tg.name} {tg.n}
+            <button key={tg.id} type="button" className="filter" aria-pressed={tag === tg.id} onClick={() => setTag(tag === tg.id ? undefined : tg.id)}>
+              {tg.name} <span className="num">{tg.n}</span>
             </button>
           ))}
         </div>
       )}
 
       {tab === 'active' && count('renew') > 0 && (
-        <button type="button" className="card link-card" onClick={() => setTab('renew')}>
-          <strong>已上完課，待續約</strong>
-          <span className="muted">{count('renew')} 位 ›</span>
-        </button>
+        <div className="banner warn-box">
+          <span className="grow"><strong>{count('renew')} 位已上完課，待續約</strong></span>
+          <button type="button" className="sm" onClick={() => setTab('renew')}>查看待續約</button>
+        </div>
       )}
 
-      <Card title={{ active: '進行中', renew: '待續約', archived: '封存', all: '全部學生' }[tab]} extra={<span className="muted">{filtered.length} 位</span>}>
+      <Card title={{ active: '進行中', renew: '待續約', archived: '封存', all: '全部學生' }[tab]} extra={<Tag tone="gray">{shown(filtered.length)}</Tag>}>
         {filtered.length === 0 ? (
-          <Empty>{data.students.length === 0 ? '還沒有學生，按右上角「新增學生」開始' : '沒有符合的學生'}</Empty>
+          data.students.length === 0 ? (
+            <Empty icon="students" title="還沒有學生" action={<button type="button" className="primary" onClick={() => setEditing('new')}><Icon name="plus" size={17} /> 新增學生</button>}>從新增第一位學生開始。</Empty>
+          ) : (
+            <Empty
+              icon="students"
+              title="沒有符合條件的學生"
+              action={<button type="button" onClick={() => { setQ(''); setTag(undefined); setTab('all') }}>清除篩選</button>}
+            >
+              試試其他關鍵字或調整篩選。
+            </Empty>
+          )
         ) : (
-          <ul className="list">
+          <ul className="list student-list">
             {filtered.map(({ st, stats }) => {
               const single = billingOf(st, settings) === 'single'
               const idle = stats.lastLesson && !stats.nextLesson ? daysBetween(stats.lastLesson, t) : 0
               const lowWarn = !single && stats.remaining > 0 && stats.remaining <= settings.lowRemaining
+              const info = [
+                single ? '單堂制' : '',
+                `已上 ${stats.totalAttended} 堂`,
+                stats.renewals > 0 ? `續約 ${stats.renewals} 次` : '',
+                st.expiresOn ? `${st.expiresOn} 到期` : '',
+              ].filter(Boolean).join(' · ')
               return (
-                <li key={st.id} className="list-row student-row">
-                  <span className="avatar" aria-hidden="true">{st.name.slice(-2)}</span>
+                <li key={st.id} className="list-row">
+                  <Avatar name={st.name} />
                   <div className="grow">
-                    <div className="row wrap">
+                    <div className="label-row">
                       <strong>{st.name}</strong>
                       {st.tags.map((id) => {
                         const tg = settings.tags.find((x) => x.id === id)
                         return tg && <TagChip key={id} name={tg.name} color={tg.color} />
                       })}
-                      {lowWarn && <span className="badge warn">可能不續約</span>}
-                      {idle >= settings.inactiveDays && !st.archived && <span className="badge muted">{idle} 天沒上課</span>}
+                      {lowWarn && <Tag tone="amber">可能不續約</Tag>}
+                      {idle >= settings.inactiveDays && !st.archived && <Tag tone="gray">{idle} 天沒上課</Tag>}
+                      {st.archived && <Tag tone="gray">封存</Tag>}
                     </div>
-                    <div className="muted small">
-                      已上 {stats.totalAttended} 堂・課程價值 ${stats.value.toLocaleString()}
-                      {stats.renewals > 0 ? `・續約 ${stats.renewals} 次` : ''}
-                      {st.expiresOn ? `・${st.expiresOn} 到期` : ''}
-                    </div>
+                    <p>{info}</p>
                   </div>
-                  <div className="student-right">
-                    {single ? (
-                      <span className="muted small">單堂制</span>
-                    ) : (
-                      <span className={`remain ${stats.remaining <= 0 ? 'zero' : lowWarn ? 'low' : ''}`}>
-                        <b>{stats.remaining}</b> / {stats.periodTotal} 堂
-                      </span>
-                    )}
-                    <div className="row">
-                      <button type="button" className="sm" onClick={() => setPaying(st.id)}>{single ? '記收費' : '續約'}</button>
-                      <button type="button" className="sm" onClick={() => setEditing(st)}>編輯</button>
+                  {single ? (
+                    <div className="student-count">單堂制</div>
+                  ) : (
+                    <div className={`student-count ${stats.remaining <= 0 ? 'zero' : lowWarn ? 'low' : ''}`}>
+                      <b>{stats.remaining}</b> / {stats.periodTotal} 堂
+                      <Meter value={stats.remaining} max={stats.periodTotal} tone={lowWarn || stats.remaining <= 0 ? 'amber' : undefined} />
                     </div>
+                  )}
+                  <div className="row-actions">
+                    <button type="button" className="sm" onClick={() => setPaying(st.id)}>{single ? '記收費' : '續約'}</button>
+                    <button type="button" className="sm" onClick={() => setEditing(st)}>編輯</button>
                   </div>
                 </li>
               )

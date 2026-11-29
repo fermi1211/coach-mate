@@ -11,7 +11,7 @@ const Actions = ({ onCancel, onDelete, submit = '儲存', disabled }: { onCancel
   <>
     {onDelete && <button type="button" className="danger ghost" onClick={onDelete}>刪除</button>}
     <span className="spacer" />
-    <button type="button" className="ghost" onClick={onCancel}>取消</button>
+    <button type="button" onClick={onCancel}>取消</button>
     <button type="submit" className="primary" disabled={disabled}>{submit}</button>
   </>
 )
@@ -153,7 +153,7 @@ export function StudentForm({
           <Field label="標籤" group>
             <div className="chips-row">
               {settings.tags.map((t) => (
-                <button type="button" key={t.id} aria-pressed={f.tags.includes(t.id)} className={`pill ${f.tags.includes(t.id) ? 'on' : ''}`} style={{ ['--c' as string]: t.color }} onClick={() => toggleTag(t.id)}>
+                <button type="button" key={t.id} aria-pressed={f.tags.includes(t.id)} className={`pill custom ${f.tags.includes(t.id) ? 'on' : ''}`} style={{ ['--c' as string]: t.color }} onClick={() => toggleTag(t.id)}>
                   {t.name}
                 </button>
               ))}
@@ -494,7 +494,7 @@ export function LessonForm({
           <input value={f.note} onChange={(e) => set({ note: e.target.value })} placeholder="例如：腿部訓練" />
         </Field>
         {conflicts.length > 0 && (
-          <p className="warn small" role="alert">
+          <p className="banner warn-box small" role="alert">
             ⚠ {dates.length > 1 ? '這個系列' : '這個時段'}和 {conflicts.length} 堂撞到了（
             {conflicts.map((c) => `${dates.length > 1 ? fmtMD(c.date) + ' ' : ''}${c.start} ${whoOf(c)}`).join('、')}）
           </p>

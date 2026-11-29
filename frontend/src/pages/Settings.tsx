@@ -1,9 +1,9 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
 import { buildDemo } from '../demo'
 import { LOCAL_ONLY } from '../api'
 import { useStore } from '../store'
 import type { CustomField, Settings, Snapshot } from '../types'
-import { Card, Field, PageHead, Segmented, TagChip, num } from '../ui'
+import { Avatar, Field, Icon, PageHead, Segmented, TagChip, num, type IconName } from '../ui'
 import { money, today, uid } from '../util'
 import { parseSnapshot } from '../validate'
 
@@ -11,13 +11,34 @@ const COLORS = ['#e5484d', '#f5a524', '#30a46c', '#0091ff', '#8e4ec6', '#d6409f'
 
 function Row({ title, desc, children }: { title: string; desc?: ReactNode; children: ReactNode }) {
   return (
-    <div className="set-row">
-      <div className="set-text">
-        <strong>{title}</strong>
-        {desc && <p className="muted small">{desc}</p>}
+    <div className="pref">
+      <div className="grow">
+        <h3>{title}</h3>
+        {desc && <p>{desc}</p>}
       </div>
-      <div className="set-control">{children}</div>
+      <div className="pref-control">{children}</div>
     </div>
+  )
+}
+
+// ---------------- 可展開的設定分區 ----------------
+type SectionId = 'work' | 'venues' | 'general' | 'fields' | 'plans' | 'salary' | 'tags' | 'data' | 'about'
+const OpenCtx = createContext<{ open: Set<SectionId>; toggle: (id: SectionId, on: boolean) => void }>({ open: new Set(), toggle: () => {} })
+
+function Section({ id, title, sub, icon, children }: { id: SectionId; title: string; sub: string; icon: IconName; children: ReactNode }) {
+  const { open, toggle } = useContext(OpenCtx)
+  return (
+    <details id={`sett-${id}`} className="card section" open={open.has(id)} onToggle={(e) => toggle(id, (e.currentTarget as HTMLDetailsElement).open)}>
+      <summary>
+        <Avatar><Icon name={icon} /></Avatar>
+        <span className="grow">
+          <strong>{title}</strong>
+          <small>{sub}</small>
+        </span>
+        <span aria-hidden="true" className="caret">›</span>
+      </summary>
+      <div className="details-body">{children}</div>
+    </details>
   )
 }
 
@@ -25,12 +46,33 @@ export default function SettingsPage() {
   const { settings: s, updateSettings: up, data } = useStore()
   const sal = s.salary
   const upSal = (patch: Partial<Settings['salary']>) => up({ salary: { ...sal, ...patch } })
+  const [open, setOpen] = useState<Set<SectionId>>(() => new Set(['work']))
+  const ctx = useMemo(
+    () => ({
+      open,
+      toggle: (id: SectionId, on: boolean) =>
+        setOpen((cur) => {
+          if (cur.has(id) === on) return cur
+          const next = new Set(cur)
+          if (on) next.add(id)
+          else next.delete(id)
+          return next
+        }),
+    }),
+    [open],
+  )
+  const jump = (id: SectionId) => {
+    ctx.toggle(id, true)
+    window.setTimeout(() => document.getElementById(`sett-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30)
+  }
 
   return (
-    <>
-      <PageHead title="設定" sub={LOCAL_ONLY ? '資料存在這台裝置的瀏覽器' : '資料存在後端資料庫（backend/coach.db）'} />
+    <OpenCtx.Provider value={ctx}>
+      <PageHead title="設定" sub="偏好、課程管理與資料" />
 
-      <Card title="工作型態">
+      <div className="settings-layout">
+      <div className="stack">
+      <Section id="work" title="工作型態" sub="計薪身份與預設計費" icon="students">
         <Row title="工作型態" desc={s.workType === 'company' ? '收入先進公司，畫面會顯示抽成後的「實拿」。' : '收多少算多少，扣掉場地成本就是淨收。'}>
           <Segmented value={s.workType} onChange={(workType) => up({ workType })} options={[['self', '自己接案'], ['company', '公司教練']]} />
         </Row>
@@ -43,11 +85,11 @@ export default function SettingsPage() {
         >
           <Segmented value={s.billingDefault} onChange={(billingDefault) => up({ billingDefault })} options={[['package', '包堂制'], ['single', '單堂制']]} />
         </Row>
-      </Card>
+      </Section>
 
       <Venues />
 
-      <Card title="一般">
+      <Section id="general" title="一般" sub="課程時長、提醒與外觀" icon="settings">
         <Row title="預設課程時長" desc="排課時預先帶入的長度">
           <select value={s.defaultDuration} onChange={(e) => up({ defaultDuration: Number(e.target.value) })}>
             {[30, 45, 50, 60, 90, 120].map((m) => <option key={m} value={m}>{m >= 60 ? `${m / 60} 小時` : `${m} 分鐘`}</option>)}
@@ -68,13 +110,13 @@ export default function SettingsPage() {
         <Row title="外觀" desc="淺色／深色／跟隨系統">
           <Segmented value={s.theme} onChange={(theme) => up({ theme })} options={[['system', '系統'], ['light', '淺色'], ['dark', '深色']]} />
         </Row>
-      </Card>
+      </Section>
 
       <CustomFields />
       <Plans />
 
       {s.workType === 'company' && (
-        <Card title="薪資規則" extra={<span className="muted">決定「實拿」怎麼算</span>}>
+        <Section id="salary" title="薪資規則" sub="抽成級距、業績獎金與底薪" icon="billing">
           <Row title="公司怎麼給錢" desc={{ lesson: '只依上課堂數抽成。', sales: '只依簽約金額抽業績獎金。', both: '鐘點照上課算，另外再依簽約金額抽一筆業績獎金。' }[sal.mode]}>
             <Segmented value={sal.mode} onChange={(mode) => upSal({ mode })} options={[['lesson', '依上課'], ['sales', '依簽約'], ['both', '兩者都算']]} />
           </Row>
@@ -132,20 +174,36 @@ export default function SettingsPage() {
               <span className="row"><input className="w-num" type="number" min={0} value={sal.baseThreshold} onChange={(e) => upSal({ baseThreshold: num(e.target.value) })} /> 堂</span>
             </Row>
           )}
-        </Card>
+        </Section>
       )}
 
       <Tags />
       <DataCard />
 
-      <Card title="關於">
+      <Section id="about" title="關於" sub="版本與資料存放位置" icon="settings">
         <dl className="kv">
           <dt>版本</dt><dd>v0.1（第一階段：網頁版）</dd>
           <dt>建置</dt><dd><BuildInfo /></dd>
-          <dt>資料存放位置</dt><dd>{LOCAL_ONLY ? '這台裝置的瀏覽器（換裝置或清除瀏覽器資料就會不見，請定期匯出備份）' : 'Go 後端 + SQLite'}</dd>
+          <dt>資料存放位置</dt><dd>{LOCAL_ONLY ? '這台裝置的瀏覽器' : 'Go 後端 + SQLite'}</dd>
         </dl>
-      </Card>
-    </>
+      </Section>
+      </div>
+
+      <section className="card settings-side">
+        <div className="card-head"><h2>{LOCAL_ONLY ? '瀏覽器資料' : '資料庫'}</h2></div>
+        <p className="muted small">
+          {LOCAL_ONLY
+            ? '學生、課表與收費資料儲存在這台裝置的瀏覽器。換裝置或清除瀏覽器資料就會不見，請定期匯出備份。'
+            : '資料存在後端資料庫（backend/coach.db）。還是建議偶爾匯出一份備份。'}
+        </p>
+        <p className="muted small mt">{data.students.length} 位學生・{data.lessons.length} 堂課・{data.payments.length} 筆收費・{data.leads.length} 筆名單</p>
+        <div className="row wrap mt">
+          <button type="button" className="primary" onClick={() => jump('data')}>管理備份</button>
+          <button type="button" onClick={() => jump('about')}>版本資訊</button>
+        </div>
+      </section>
+      </div>
+    </OpenCtx.Provider>
   )
 }
 
@@ -235,7 +293,7 @@ function Venues() {
   const self = s.workType === 'self'
   const set = (id: string, patch: Partial<Settings['venues'][number]>) => up({ venues: s.venues.map((v) => (v.id === id ? { ...v, ...patch } : v)) })
   return (
-    <Card title="上課場館" extra={<span className="muted">排課時可以直接選</span>}>
+    <Section id="venues" title="上課場館" sub="排課時可以直接選" icon="schedule">
       {s.venues.length > 0 && (
         <ul className="list">
           {s.venues.map((v) => (
@@ -277,7 +335,7 @@ function Venues() {
       <p className="muted small">
         {self ? '自己接案時，場地成本會在收費頁從收入裡扣掉。' : '公司教練的場地成本已經反映在抽成裡，所以這裡不問場租 —— 工作型態改成「自己接案」才會出現。'}
       </p>
-    </Card>
+    </Section>
   )
 }
 
@@ -292,7 +350,7 @@ function CustomFields() {
     up({ customFields: arr })
   }
   return (
-    <Card title="自訂欄位" extra={<span className="muted">名稱、型別、順序都自己決定</span>}>
+    <Section id="fields" title="自訂欄位" sub="名稱、型別與順序" icon="analytics">
       <ul className="list">
         {s.customFields.map((f, i) => (
           <li key={f.id} className="cf-row">
@@ -318,7 +376,7 @@ function CustomFields() {
         ＋ 新增欄位
       </button>
       <p className="muted small">改名字不會弄丟學生已經填的值。順序就是學生表單上的順序。名稱含「生日」的日期欄位會用來算年齡分佈。</p>
-    </Card>
+    </Section>
   )
 }
 
@@ -343,7 +401,7 @@ function Plans() {
   const [price, setPrice] = useState('')
   const [mode, setMode] = useState<'total' | 'unit'>('total')
   return (
-    <Card title="課程方案" extra={<span className="muted">續約時可以直接套用</span>}>
+    <Section id="plans" title="課程方案" sub="續約時可以直接套用" icon="billing">
       <ul className="list compact">
         {s.plans.map((p) => (
           <li key={p.id} className="list-row">
@@ -375,7 +433,7 @@ function Plans() {
         <button type="submit" className="sm">加入</button>
       </form>
       <p className="muted small">選「單價」會自動乘上堂數。方案存的一律是整包的總額。</p>
-    </Card>
+    </Section>
   )
 }
 
@@ -390,7 +448,7 @@ function Tags() {
     if (used.length) await saveMany('students', used.map((x) => ({ ...x, tags: x.tags.filter((t) => t !== id) })))
   }
   return (
-    <Card title="顏色標籤" extra={<span className="muted">{s.tags.length} 個</span>}>
+    <Section id="tags" title="顏色標籤" sub={`學生標籤與篩選・${s.tags.length} 個`} icon="students">
       <p className="muted small">自己定義一組有顏色的標籤（減脂、產後、備賽…），貼在學生身上，學生名單就能照標籤篩選。</p>
       <div className="chips-row">
         {s.tags.map((t) => (
@@ -418,12 +476,12 @@ function Tags() {
         </span>
         <button type="submit" className="sm">加入</button>
       </form>
-    </Card>
+    </Section>
   )
 }
 
 function DataCard() {
-  const { data, snapshot, replaceAll, clearAll, toast } = useStore()
+  const { snapshot, replaceAll, clearAll, toast } = useStore()
   const file = useRef<HTMLInputElement>(null)
   const [paste, setPaste] = useState<string | null>(null)
 
@@ -458,7 +516,7 @@ function DataCard() {
   }
 
   return (
-    <Card title="資料" extra={<span className="muted">{data.students.length} 位學生・{data.lessons.length} 堂課・{data.leads.length} 筆名單</span>}>
+    <Section id="data" title="資料" sub="備份、匯入與示範資料" icon="overview">
       <p className="muted small">{LOCAL_ONLY ? '資料只存在這台裝置的瀏覽器，清除瀏覽器資料就會不見，請定期匯出備份。匯出的 JSON 之後 iOS 版也能直接匯入。' : '資料存在後端的 SQLite 資料庫。還是建議偶爾匯出一份備份；匯出的 JSON 之後 iOS 版也能直接匯入。'}</p>
       <div className="row wrap">
         <button type="button" onClick={exportFile}>匯出檔案</button>
@@ -482,6 +540,6 @@ function DataCard() {
         <button type="button" onClick={async () => { if (confirm('會清空目前的資料，再放入示範資料。')) { await replaceAll(buildDemo()); toast('已載入示範資料') } }}>載入示範資料</button>
         <button type="button" className="danger" onClick={async () => { if (confirm('清除所有資料？這個動作無法復原，建議先匯出備份。')) { await clearAll(); toast('已清除所有資料') } }}>清除所有資料</button>
       </div>
-    </Card>
+    </Section>
   )
 }
