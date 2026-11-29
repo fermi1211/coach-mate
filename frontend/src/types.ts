@@ -62,6 +62,8 @@ export type Student = {
   owner: 'self' | 'company'
   tags: ID[]
   fields: Record<ID, string>
+  /** 舊版移轉時無法判斷屬於哪個欄位的值（key 是原始欄位 ID），待使用者確認 */
+  legacyFields?: Record<ID, string>
   expiresOn?: string
   note: string
   archived: boolean

@@ -23,7 +23,7 @@ const LABEL: Record<keyof Collections, string> = { students: '學生', lessons: 
 const RULES: Record<keyof Collections, Record<string, Check>> = {
   students: {
     id: nonEmpty, name: nonEmpty, phone: str, pricePerLesson: numb, billing: opt(oneOf('package', 'single')),
-    owner: oneOf('self', 'company'), tags: strArr, fields: strMap, expiresOn: opt(date), note: str,
+    owner: oneOf('self', 'company'), tags: strArr, fields: strMap, legacyFields: opt(strMap), expiresOn: opt(date), note: str,
     archived: bool, priorLessons: opt(numb), createdAt: date,
   },
   lessons: {
@@ -54,6 +54,16 @@ const SETTINGS_LISTS: Record<string, Record<string, Check>> = {
   tags: { id: nonEmpty, name: str, color: str },
 }
 
+// 薪資規則是巢狀物件：載入時只做淺層合併，所以每個欄位都必須完整
+const SALARY_RULES: Record<string, Check> = {
+  mode: oneOf('lesson', 'sales', 'both'), baseRate: numb, salesRate: numb, baseSalary: numb,
+  baseMode: oneOf('add', 'dropAfter', 'max'), baseThreshold: numb,
+}
+const SALARY_LISTS: Record<string, Record<string, Check>> = {
+  lessonTiers: { min: numb, rate: numb },
+  salesTiers: { min: numb, kind: oneOf('rate', 'fixed'), value: numb },
+}
+
 export class ImportError extends Error {}
 
 function checkRecord(rec: unknown, rules: Record<string, Check>, where: string) {
@@ -75,7 +85,18 @@ function checkSettings(s: unknown) {
     if (!Array.isArray(list)) throw new ImportError(`設定的「${k}」必須是陣列`)
     list.forEach((x, i) => checkRecord(x, rules, `設定「${k}」第 ${i + 1} 筆`))
   }
-  if ('salary' in s && !isObj(s.salary)) throw new ImportError('設定的「salary」必須是物件')
+  if ('salary' in s) {
+    const sal = s.salary
+    if (!isObj(sal)) throw new ImportError('設定的「salary」必須是物件')
+    for (const [k, ok] of Object.entries(SALARY_RULES)) {
+      if (!ok(sal[k])) throw new ImportError(`薪資規則的「${k}」欄位缺少或格式不對`)
+    }
+    for (const [k, rules] of Object.entries(SALARY_LISTS)) {
+      const list = sal[k]
+      if (!Array.isArray(list)) throw new ImportError(`薪資規則的「${k}」欄位缺少或必須是陣列`)
+      list.forEach((x, i) => checkRecord(x, rules, `薪資規則「${k}」第 ${i + 1} 筆`))
+    }
+  }
 }
 
 /** 驗證並整理備份內容；任何一項不合格就丟出 ImportError，不會動到現有資料 */
@@ -98,4 +119,29 @@ export function parseSnapshot(raw: unknown): Snapshot {
     data[col] = list as never
   }
   return { version: SNAPSHOT_VERSION, settings: (raw.settings ?? null) as Settings | null, data }
+}
+
+const passes = (rec: unknown, rules: Record<string, Check>) => isObj(rec) && Object.entries(rules).every(([k, ok]) => ok(rec[k]))
+
+/**
+ * 載入時用：把儲存裡的設定逐欄修補成可用的值。
+ * 舊版可能已寫入不完整的設定（例如缺級距陣列的薪資規則），
+ * 格式不對的欄位改用預設值、清單只留下合格的項目，避免頁面白畫面。
+ */
+export function normalizeSettings(raw: unknown, defaults: Settings): Settings {
+  if (!isObj(raw)) return defaults
+  const out = { ...defaults } as Record<string, unknown>
+  for (const [k, ok] of Object.entries(SETTINGS_RULES)) if (ok(raw[k])) out[k] = raw[k]
+  for (const [k, rules] of Object.entries(SETTINGS_LISTS)) {
+    if (Array.isArray(raw[k])) out[k] = (raw[k] as unknown[]).filter((x) => passes(x, rules))
+  }
+  const sal = { ...defaults.salary } as Record<string, unknown>
+  if (isObj(raw.salary)) {
+    for (const [k, ok] of Object.entries(SALARY_RULES)) if (ok(raw.salary[k])) sal[k] = raw.salary[k]
+    for (const [k, rules] of Object.entries(SALARY_LISTS)) {
+      if (Array.isArray(raw.salary[k])) sal[k] = (raw.salary[k] as unknown[]).filter((x) => passes(x, rules))
+    }
+  }
+  out.salary = sal
+  return out as Settings
 }

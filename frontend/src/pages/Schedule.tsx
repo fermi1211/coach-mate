@@ -4,7 +4,7 @@ import { LessonForm } from '../forms'
 import { useStore } from '../store'
 import type { Lead, Lesson, LessonStatus } from '../types'
 import { Card, Empty, PageHead, useIntent } from '../ui'
-import { addDays, endTime, fmtMD, pad, today, weekdayOf, weekStart, WEEKDAYS } from '../util'
+import { addDays, endTime, fmtMD, parseISO, today, weekdayOf, weekStart, WEEKDAYS } from '../util'
 
 const STATUSES: LessonStatus[] = ['scheduled', 'attended', 'late', 'absent', 'deduct', 'cancelled']
 
@@ -21,15 +21,13 @@ export default function Schedule() {
     const id = window.setInterval(() => setNow(new Date()), 60_000)
     return () => window.clearInterval(id)
   }, [])
-  const nowHM = `${pad(now.getHours())}:${pad(now.getMinutes())}`
-  /** 已標記出席，或課程結束時間已經過了 */
+  /** 已標記出席，或課程完整的結束時間（日期＋時間，可跨午夜）已經過了 */
   const finished = (l: Lesson) => {
     if (l.status === 'attended' || l.status === 'late') return true
     if (l.status !== 'scheduled' && l.status !== 'absent') return false
-    if (l.date < t) return true
-    if (l.date > t) return false
-    const end = Number(l.start.slice(0, 2)) * 60 + Number(l.start.slice(3)) + l.duration
-    return end >= 24 * 60 ? false : endTime(l.start, l.duration) <= nowHM
+    const end = parseISO(l.date)
+    end.setMinutes(Number(l.start.slice(0, 2)) * 60 + Number(l.start.slice(3)) + l.duration)
+    return end.getTime() <= now.getTime()
   }
 
   const ws = weekStart(day)
