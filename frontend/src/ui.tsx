@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 export type Page = 'overview' | 'students' | 'schedule' | 'billing' | 'analytics' | 'settings'
@@ -31,6 +31,9 @@ export function Modal({
 }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const titleId = useId()
+  // 在第一次 render 時記住觸發元素：這時表單欄位的 autoFocus 還沒搶走焦點，
+  // 等到 effect 才讀 activeElement 就會拿到姓名欄而不是「新增學生」按鈕
+  const [opener] = useState(() => document.activeElement as HTMLElement | null)
   const closeRef = useRef(onClose)
   useEffect(() => {
     closeRef.current = onClose
@@ -38,7 +41,6 @@ export function Modal({
 
   // 開啟：記住觸發元素、背景設為 inert、焦點移進對話框；關閉：還原焦點
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null
     const root = document.getElementById('root')
     openModals++
     root?.setAttribute('inert', '')
@@ -48,15 +50,16 @@ export function Modal({
       const first = el.querySelector<HTMLElement>('[autofocus]') ?? el.querySelector('.modal-body')?.querySelector<HTMLElement>(FOCUSABLE) ?? el
       first.focus()
     }
+    const restoreTo = opener
     return () => {
       openModals--
       if (openModals === 0) {
         root?.removeAttribute('inert')
         document.body.classList.remove('no-scroll')
       }
-      if (opener && opener.isConnected) opener.focus()
+      if (restoreTo && restoreTo !== document.body && restoreTo.isConnected) restoreTo.focus()
     }
-  }, [])
+  }, [opener])
 
   // Escape 關閉、Tab 在對話框內循環
   useEffect(() => {

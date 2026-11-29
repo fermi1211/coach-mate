@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, LOCAL_KEY, LOCAL_ONLY } from './api'
-import type { CollectionName, Collections, Settings, Snapshot, Student } from './types'
-import { parseSnapshot } from './validate'
+import { DEFAULT_FIELD_IDS, flagAmbiguousFields, recoverOrphanFields } from './legacy'
+import type { CollectionName, Collections, Settings, Snapshot } from './types'
+import { normalizeSettings, parseSnapshot } from './validate'
 
-// 內建欄位與方案用固定 ID：設定還沒存過時，每次載入產生的預設值也能對上學生已填的資料
-const DEFAULT_FIELD_IDS = { gender: 'cf-gender', birthday: 'cf-birthday', job: 'cf-job' } as const
+// 內建欄位與方案用固定 ID（見 legacy.ts）：設定還沒存過時，每次載入產生的預設值也能對上學生已填的資料
 
 export const defaultSettings = (): Settings => ({
   workType: 'self',
@@ -40,33 +40,6 @@ export const defaultSettings = (): Settings => ({
 })
 
 const emptyData = (): Collections => ({ students: [], lessons: [], payments: [], leads: [] })
-
-/**
- * 舊版在設定從未儲存時，內建欄位每次載入都會換新 ID，學生填的值就對不上了。
- * 設定為 null 時，學生身上不認得的欄位 ID 一定來自那些內建欄位，依值的樣子對回固定 ID。
- * 原本的 key 與值都保留，方便日後鑑別。
- */
-function recoverOrphanFields(students: Student[]): Student[] | null {
-  const known = new Set<string>(Object.values(DEFAULT_FIELD_IDS))
-  let changed = false
-  const next = students.map((st) => {
-    const fields = { ...(st.fields ?? {}) }
-    for (const [k, v] of Object.entries(st.fields ?? {})) {
-      if (known.has(k) || !v) continue
-      const target = ['男', '女', '其他'].includes(v)
-        ? DEFAULT_FIELD_IDS.gender
-        : /^\d{4}-\d{2}-\d{2}$/.test(v)
-          ? DEFAULT_FIELD_IDS.birthday
-          : DEFAULT_FIELD_IDS.job
-      if (!fields[target]) {
-        fields[target] = v
-        changed = true
-      }
-    }
-    return changed ? { ...st, fields } : st
-  })
-  return changed ? next : null
-}
 
 type Doc<C extends CollectionName> = Collections[C][number]
 
@@ -107,19 +80,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try {
       const snap = await api.loadAll()
       const loaded = { ...emptyData(), ...snap.data } as Collections
-      const merged = { ...defaultSettings(), ...(snap.settings ?? {}) }
-      if (!snap.settings) {
-        // 第一次使用：立刻把預設設定存起來，之後欄位定義就固定了
-        const recovered = recoverOrphanFields(loaded.students)
-        try {
-          if (recovered) {
-            await Promise.all(recovered.map((st) => api.put('students', st)))
-            loaded.students = recovered
-          }
+      // 逐欄修補設定：舊版可能寫入過不完整的設定，不能讓頁面因此白畫面
+      const merged = normalizeSettings(snap.settings, defaultSettings())
+      try {
+        if (!snap.settings) {
+          // 第一次使用：立刻把預設設定存起來，之後欄位定義就固定了
+          loaded.students = recoverOrphanFields(loaded.students)
+          await api.putMany('students', loaded.students)
           await api.saveSettings(merged)
-        } catch {
-          /* 存不進去（例如無痕模式）就先用記憶體裡的預設值 */
         }
+        // 無法判斷歸屬的舊欄位值，標記出來讓使用者在學生編輯畫面確認
+        const flagged = flagAmbiguousFields(loaded.students, merged.customFields.map((f) => f.id))
+        if (flagged.length) {
+          await api.putMany('students', flagged)
+          const byId = new Map(flagged.map((x) => [x.id, x]))
+          loaded.students = loaded.students.map((x) => byId.get(x.id) ?? x)
+        }
+      } catch {
+        /* 存不進去（例如無痕模式）就先用記憶體裡的值 */
       }
       setData(loaded)
       settingsRef.current = merged
@@ -172,7 +150,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
         return { ...d, [col]: list }
       })
-      return guard(Promise.all(docs.map((doc) => api.put(col, doc))))
+      // 一次寫入整批：靜態版是單次寫入，不會只存進一部分
+      return guard(api.putMany(col, docs))
     },
     [guard],
   )

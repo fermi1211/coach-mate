@@ -22,6 +22,10 @@ const serverApi = {
   loadAll: () => req<Snapshot>('GET', '/data'),
   put: <T extends { id: string }>(col: CollectionName, doc: T) =>
     req<T>('PUT', `/${col}/${encodeURIComponent(doc.id)}`, doc),
+  /** 後端沒有批次 API，逐筆送出；呼叫端用固定 ID，重試時會覆蓋而不會重複 */
+  putMany: async <T extends { id: string }>(col: CollectionName, docs: T[]) => {
+    await Promise.all(docs.map((doc) => req<T>('PUT', `/${col}/${encodeURIComponent(doc.id)}`, doc)))
+  },
   remove: (col: CollectionName, id: string) => req<void>('DELETE', `/${col}/${encodeURIComponent(id)}`),
   saveSettings: (s: Settings) => req<Settings>('PUT', '/settings', s),
   /** 只寫入有變動的欄位；後端沒有欄位層級 API，先讀最新設定再合併 */
@@ -74,6 +78,18 @@ const localApi: typeof serverApi = {
     else list.push(doc)
     writeSnap(snap)
     return doc
+  },
+  // 整批在記憶體裡改好再寫一次，localStorage 寫入失敗時一筆都不會存進去
+  putMany: async (col, docs) => {
+    if (!docs.length) return
+    const snap = readSnap()
+    const list = snap.data[col] as { id: string }[]
+    for (const doc of docs) {
+      const i = list.findIndex((x) => x.id === doc.id)
+      if (i >= 0) list[i] = doc
+      else list.push(doc)
+    }
+    writeSnap(snap)
   },
   remove: async (col, id) => {
     const snap = readSnap()

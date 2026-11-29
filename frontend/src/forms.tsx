@@ -1,5 +1,6 @@
 // 共用表單：學生、排課、收費、續約、名單
 import { useState, type FormEvent } from 'react'
+import { resolveLegacyField } from './legacy'
 import { billingOf, LEAD_SOURCES, LEAD_STATUS_LABEL, STATUS_LABEL, studentStats } from './calc'
 import { useStore } from './store'
 import type { Lead, Lesson, LessonStatus, Payment, PaymentKind, Student } from './types'
@@ -179,6 +180,33 @@ export function StudentForm({
           </div>
         )}
 
+        {f.legacyFields && Object.keys(f.legacyFields).length > 0 && (
+          <div className="sub-box" role="group" aria-labelledby={`${f.id}-legacy`}>
+            <div className="field-label" id={`${f.id}-legacy`}>舊版資料待確認</div>
+            <p className="muted small">這些值是舊版留下的，系統無法判斷原本屬於哪個欄位。請選擇要放到哪裡，按「儲存」後生效。</p>
+            {Object.entries(f.legacyFields).map(([key, v]) => {
+              const dup = settings.customFields.find((cf) => f.fields[cf.id] === v)
+              return (
+                <label key={key} className="field">
+                  <span className="field-label">「{v}」{dup && <span className="muted">（目前也填在「{dup.name}」，選別的欄位會從那裡移除）</span>}</span>
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      if (!e.target.value) return
+                      const r = resolveLegacyField(f, key, e.target.value === '__drop' ? null : e.target.value)
+                      set({ fields: r.fields, legacyFields: r.legacyFields })
+                    }}
+                  >
+                    <option value="">選擇欄位…</option>
+                    {settings.customFields.map((cf) => <option key={cf.id} value={cf.id}>放到「{cf.name}」</option>)}
+                    <option value="__drop">捨棄這筆舊資料</option>
+                  </select>
+                </label>
+              )
+            })}
+          </div>
+        )}
+
         <Field label="備註">
           <textarea rows={2} value={f.note} onChange={(e) => set({ note: e.target.value })} />
         </Field>
@@ -292,6 +320,9 @@ export function PaymentForm({
 
 // ---------------- 排課 ----------------
 
+const REPEAT_OPTIONS = [3, 7, 11, 15, 23]
+const MAX_REPEAT = Math.max(...REPEAT_OPTIONS)
+
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
 
 export function LessonForm({
@@ -317,6 +348,10 @@ export function LessonForm({
   const [repeat, setRepeat] = useState(0)
   const [custom, setCustom] = useState(![60, 90].includes(f.duration))
   const [confirmDelete, setConfirmDelete] = useState<Lesson[] | null>(null)
+  // 系列的 ID 與每堂的 ID 在這個表單開著時固定不變：寫入失敗後重試會覆蓋同一批，不會多出重複的課
+  const [seriesId] = useState(uid)
+  const [seriesIds] = useState(() => Array.from({ length: MAX_REPEAT + 1 }, uid))
+  const idAt = (i: number) => (i === 0 ? f.id : seriesIds[i])
   const set = (patch: Partial<Lesson>) => setF((x) => ({ ...x, ...patch }))
   const students = data.students.filter((s) => !s.archived || s.id === f.studentId).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'))
   const leads = data.leads.filter((l) => l.status !== 'converted' && l.status !== 'declined' || l.id === f.leadId)
@@ -328,8 +363,9 @@ export function LessonForm({
   // 每週重複時，整個系列的每一天都要檢查撞課
   const dates = !lesson && repeat > 0 ? Array.from({ length: repeat + 1 }, (_, i) => addDays(f.date, i * 7)) : [f.date]
   const a0 = toMin(f.start)
+  const draftIds = new Set(dates.map((_, i) => idAt(i)))
   const conflicts = data.lessons.filter((l) => {
-    if (l.id === f.id || l.status === 'cancelled' || !dates.includes(l.date)) return false
+    if (draftIds.has(l.id) || l.status === 'cancelled' || !dates.includes(l.date)) return false
     const c = toMin(l.start), d = c + l.duration
     return a0 < d && c < a0 + f.duration
   }).sort((x, y) => (x.date + x.start).localeCompare(y.date + y.start))
@@ -343,10 +379,9 @@ export function LessonForm({
     if (lesson || repeat === 0) {
       ok = await saveMany('lessons', [f])
     } else {
-      const seriesId = uid()
       ok = await saveMany(
         'lessons',
-        dates.map((d, i) => ({ ...f, id: i === 0 ? f.id : uid(), date: d, seriesId })),
+        dates.map((d, i) => ({ ...f, id: idAt(i), date: d, seriesId })),
       )
     }
     if (ok) onClose()
@@ -433,7 +468,7 @@ export function LessonForm({
           <Field label="每週重複">
             <select value={repeat} onChange={(e) => setRepeat(Number(e.target.value))}>
               <option value={0}>不重複</option>
-              {[3, 7, 11, 15, 23].map((n) => <option key={n} value={n}>之後 {n} 週（共 {n + 1} 堂）</option>)}
+              {REPEAT_OPTIONS.map((n) => <option key={n} value={n}>之後 {n} 週（共 {n + 1} 堂）</option>)}
             </select>
           </Field>
         )}
