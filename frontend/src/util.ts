@@ -11,6 +11,18 @@ export const parseISO = (s: string) => {
 
 export const today = () => toISO(new Date())
 
+/**
+ * 是否為真的存在的日曆日期（YYYY-MM-DD）。
+ * 只看格式會讓 2026-02-30、2025-13-01 這類不存在的日期通過，日期輸入框卻顯示空白。
+ */
+export const isCalendarDate = (v: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v)
+  if (!m) return false
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  const dt = new Date(Date.UTC(y, mo - 1, d))
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d
+}
+
 export const addDays = (s: string, n: number) => {
   const d = parseISO(s)
   d.setDate(d.getDate() + n)
