@@ -23,13 +23,30 @@ export function useIntent(name: string, run: () => void) {
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
-/** 目前開著的對話框數量；有開著的就讓背景（#root）不可互動 */
-let openModals = 0
+/**
+ * 開著的對話框堆疊（後開的在最上面）。
+ * 只有最上層處理 Escape 與 Tab；下層對話框與背景（#root）都設為 inert，
+ * 避免一次 Escape 同時關掉兩層，或焦點跑到下層。
+ */
+const modalStack: { token: object; el: HTMLElement | null }[] = []
+const isTop = (token: object) => modalStack.at(-1)?.token === token
+function syncInert() {
+  const root = document.getElementById('root')
+  if (modalStack.length) root?.setAttribute('inert', '')
+  else root?.removeAttribute('inert')
+  modalStack.forEach((m, i) => {
+    if (i === modalStack.length - 1) m.el?.removeAttribute('inert')
+    else m.el?.setAttribute('inert', '')
+  })
+  document.body.classList.toggle('no-scroll', modalStack.length > 0)
+}
 
 export function Modal({
   title, onClose, children, footer, wide,
 }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
+  const backdrop = useRef<HTMLDivElement>(null)
+  const [token] = useState(() => ({}))
   const titleId = useId()
   // 在第一次 render 時記住觸發元素：這時表單欄位的 autoFocus 還沒搶走焦點，
   // 等到 effect 才讀 activeElement 就會拿到姓名欄而不是「新增學生」按鈕
@@ -41,10 +58,8 @@ export function Modal({
 
   // 開啟：記住觸發元素、背景設為 inert、焦點移進對話框；關閉：還原焦點
   useEffect(() => {
-    const root = document.getElementById('root')
-    openModals++
-    root?.setAttribute('inert', '')
-    document.body.classList.add('no-scroll')
+    modalStack.push({ token, el: backdrop.current })
+    syncInert()
     const el = box.current
     if (el && !el.contains(document.activeElement)) {
       const first = el.querySelector<HTMLElement>('[autofocus]') ?? el.querySelector('.modal-body')?.querySelector<HTMLElement>(FOCUSABLE) ?? el
@@ -52,18 +67,18 @@ export function Modal({
     }
     const restoreTo = opener
     return () => {
-      openModals--
-      if (openModals === 0) {
-        root?.removeAttribute('inert')
-        document.body.classList.remove('no-scroll')
-      }
+      const i = modalStack.findIndex((m) => m.token === token)
+      if (i >= 0) modalStack.splice(i, 1)
+      // 先解除下一層的 inert，焦點才能回到下層裡的觸發按鈕
+      syncInert()
       if (restoreTo && restoreTo !== document.body && restoreTo.isConnected) restoreTo.focus()
     }
-  }, [opener])
+  }, [opener, token])
 
   // Escape 關閉、Tab 在對話框內循環
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (!isTop(token)) return
       if (e.key === 'Escape') {
         e.preventDefault()
         closeRef.current()
@@ -90,10 +105,10 @@ export function Modal({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [token])
 
   return createPortal(
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={backdrop} className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={box} tabIndex={-1} className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="modal-head">
           <h3 id={titleId}>{title}</h3>

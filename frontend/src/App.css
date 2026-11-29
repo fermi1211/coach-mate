@@ -9,6 +9,8 @@
   position: sticky; top: 0; height: 100vh; height: 100dvh;
   display: flex; flex-direction: column; padding: 31px 18px 20px;
   background: var(--rail); border-right: 1px solid var(--line);
+  /* 橫向手機等矮視窗：導覽列本身可以捲動，所有入口都碰得到 */
+  overflow-y: auto; overscroll-behavior: contain;
 }
 .brand { display: flex; align-items: center; gap: 11px; margin: 1px 8px 40px; font-weight: 760; letter-spacing: -0.02em; font-size: 17px; white-space: nowrap; }
 .brand small { display: block; font-size: 11px; color: var(--muted); font-weight: 500; letter-spacing: 0.01em; }
@@ -527,3 +529,14 @@ button.swatch.on { border-color: var(--ink); }
 .scan-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; }
 .scan-result { flex-basis: 100%; }
 .scan-text { white-space: pre-wrap; font-size: 12px; max-height: 160px; overflow: auto; background: var(--soft); padding: 8px; border-radius: 8px; margin: 6px 0 0; }
+
+/* 電腦版版面但視窗很矮（例如手機橫向 844×390）：縮小側欄間距，讓六個入口盡量一次放得下 */
+@media (max-height: 560px) and (min-width: 841px) {
+  .rail { padding: 14px 14px 12px; }
+  .brand { margin: 0 6px 14px; }
+  .brandmark { width: 32px; height: 32px; font-size: 17px; border-radius: 11px; }
+  .rail-nav { gap: 3px; }
+  .rail-nav button { height: 40px; }
+  .rail-icon { width: 27px; height: 27px; }
+  .rail-note { display: none; }
+}

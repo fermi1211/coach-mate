@@ -340,13 +340,18 @@ export function PaymentForm({
   const active = data.students.filter((s) => !s.archived || s.id === f.studentId).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'))
   const cur = data.students.find((s) => s.id === f.studentId)
   const stats = cur && studentStats(cur, data, settings)
-  // 加購自動綁到這天有效的主約（只看包堂主約，不能綁到自己）
-  const parent = f.kind === 'addon' && f.studentId ? contractOn(f.studentId, f.date, { ...data, payments: data.payments.filter((p) => p.id !== f.id) }, ['package']) : undefined
+  // 加購自動綁到這天仍在效期內的包堂主約（不能綁到自己；已過期的主約不綁）
+  const others = { ...data, payments: data.payments.filter((p) => p.id !== f.id) }
+  const parent = f.kind === 'addon' && f.studentId ? contractOn(f.studentId, f.date, others, ['package'], true) : undefined
+  const expiredParent = f.kind === 'addon' && f.studentId && !parent ? contractOn(f.studentId, f.date, others, ['package']) : undefined
+  // 包月的到期日不能早於開始日
+  const periodFrom = f.validFrom ?? f.date
+  const badPeriod = f.kind === 'period' && !!f.validUntil && f.validUntil < periodFrom
   const isNewSessions = f.kind === 'package' || f.kind === 'addon'
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (!f.studentId) return
+    if (!f.studentId || badPeriod) return
     const doc: Payment = {
       ...f,
       parentId: f.kind === 'addon' ? parent?.id : undefined,
@@ -410,7 +415,11 @@ export function PaymentForm({
         />
         {f.kind === 'addon' && (
           <p className={`small ${parent ? 'muted' : 'warn'}`}>
-            {parent ? `會綁到 ${parent.date} 的 ${parent.sessions} 堂主約（${money(parent.amount)}）` : '⚠ 這位學生在這天之前沒有購買堂數的主約，加購會沒有綁定的主約'}
+            {parent
+              ? `會綁到 ${parent.date} 的 ${parent.sessions} 堂主約（${money(parent.amount)}）`
+              : expiredParent
+                ? `⚠ ${expiredParent.date} 的主約已在 ${expiredParent.validUntil} 到期，這筆加購不會綁定主約`
+                : '⚠ 這位學生在這天之前沒有購買堂數的主約，加購會沒有綁定的主約'}
           </p>
         )}
         <div className="grid2">
@@ -458,12 +467,15 @@ export function PaymentForm({
               <input
                 type="date"
                 value={f.validUntil ?? ''}
+                min={f.kind === 'period' ? periodFrom : undefined}
                 required={f.kind === 'period'}
+                aria-invalid={badPeriod || undefined}
                 onChange={(e) => { setExpiryTouched(true); setF((x) => ({ ...x, validUntil: e.target.value || undefined })) }}
               />
             </Field>
           )}
         </div>
+        {badPeriod && <p className="banner warn-box small" role="alert">到期日不能早於開始日（{periodFrom}），請修改後再儲存。</p>}
         {f.kind === 'period' && cur && billingOf(cur, settings) !== 'period' && (
           <p className="muted small">這位學生目前是{BILLING_LABEL[billingOf(cur, settings)]}；要改成照期限管理，到學生資料把計費方式改成「期限制（包月）」。</p>
         )}

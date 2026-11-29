@@ -32,10 +32,19 @@ export const isContract = (p: Payment) => (p.kind === 'package' && p.sessions > 
 
 const byDate = (a: { date: string }, b: { date: string }) => a.date.localeCompare(b.date)
 
-/** 某天當下有效的主約（最後一筆在那天或之前簽的） */
-export function contractOn(studentId: string, date: string, data: Collections, kinds: PaymentKind[] = ['package', 'period']) {
+/** 合約在這天是否有效：包月看開始日～到期日；包堂看簽約日～到期日（沒有到期日就一直有效） */
+export function covers(p: Payment, date: string) {
+  const from = p.kind === 'period' ? (p.validFrom ?? p.date) : p.date
+  return from <= date && (!p.validUntil || date <= p.validUntil)
+}
+
+/**
+ * 某天的主約：在那天或之前簽、最後一筆。
+ * activeOnly = true 時只看那天仍在效期內的合約（例如加購只能綁有效的主約）。
+ */
+export function contractOn(studentId: string, date: string, data: Collections, kinds: PaymentKind[] = ['package', 'period'], activeOnly = false) {
   return data.payments
-    .filter((p) => p.studentId === studentId && p.date <= date && kinds.includes(p.kind) && isContract(p))
+    .filter((p) => p.studentId === studentId && p.date <= date && kinds.includes(p.kind) && isContract(p) && (!activeOnly || covers(p, date)))
     .sort(byDate)
     .at(-1)
 }
@@ -45,7 +54,11 @@ export function contractOn(studentId: string, date: string, data: Collections, k
  * 包堂：金額 ÷ 堂數；包月：金額 ÷ 該期實際上的堂數；沒有合約就用學生資料上的每堂費用。
  */
 export function lessonPrice(st: Student, date: string, data: Collections) {
-  const c = contractOn(st.id, date, data)
+  // 包月只在效期內套用；效期前、到期後的課改用當天其他有效合約或學生單價
+  const c = data.payments
+    .filter((p) => p.studentId === st.id && p.date <= date && isContract(p) && (p.kind !== 'period' || covers(p, date)))
+    .sort(byDate)
+    .at(-1)
   if (!c) return st.pricePerLesson
   if (c.kind === 'package') return c.amount / c.sessions
   const from = c.validFrom ?? c.date
@@ -72,13 +85,27 @@ export function periodEnd(from: string, months: number) {
 
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
 
-/** 找出跟指定時段重疊的課與個人行程（已取消的課不算）；skip 是表單自己正在編輯的 ID */
+/** 日期＋時間換成絕對分鐘數，跨午夜的時段才比得出來 */
+const absMin = (date: string, start: string) => {
+  const [y, m, d] = date.split('-').map(Number)
+  return Date.UTC(y, m - 1, d) / 60000 + toMin(start)
+}
+
+/**
+ * 找出跟指定時段重疊的課與個人行程（已取消的課不算）；skip 是表單自己正在編輯的 ID。
+ * 以完整的起訖日期時間比對：前一天 23:30 開始的 60 分鐘行程，會和隔天 00:15 的課相撞。
+ */
 export function findConflicts(dates: string[], start: string, duration: number, data: Collections, skip: Set<string>) {
-  const a = toMin(start)
+  const ranges = dates.map((d) => {
+    const a = absMin(d, start)
+    return [a, a + duration] as const
+  })
+  // 只需要比對前後一天內的項目
+  const near = new Set(dates.flatMap((d) => [addDays(d, -1), d, addDays(d, 1)]))
   const hit = (x: { id: string; date: string; start: string; duration: number }) => {
-    if (skip.has(x.id) || !dates.includes(x.date)) return false
-    const c = toMin(x.start)
-    return a < c + x.duration && c < a + duration
+    if (skip.has(x.id) || !near.has(x.date)) return false
+    const c = absMin(x.date, x.start)
+    return ranges.some(([a, b]) => a < c + x.duration && c < b)
   }
   const order = (x: { date: string; start: string }, y: { date: string; start: string }) => (x.date + x.start).localeCompare(y.date + y.start)
   return {
@@ -310,7 +337,7 @@ export function conversion(leads: Lead[]) {
 
 export function lowRemaining(data: Collections, s: Settings) {
   return data.students
-    .filter((st) => !st.archived && billingOf(st, s) === 'package')
+    .filter((st) => !st.archived && !st.substitute && billingOf(st, s) === 'package')
     .map((st) => ({ st, stats: studentStats(st, data, s) }))
     .filter((x) => x.stats.purchased > 0 && x.stats.remaining > 0 && x.stats.remaining <= s.lowRemaining)
     .sort((a, b) => a.stats.remaining - b.stats.remaining)

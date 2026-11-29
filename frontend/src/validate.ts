@@ -145,6 +145,14 @@ export function parseSnapshot(raw: unknown): Snapshot {
     if (list === undefined) continue
     if (!Array.isArray(list)) throw new ImportError(`data.${col}（${LABEL[col]}）必須是陣列`)
     list.forEach((rec, i) => checkRecord(rec, RULES[col], `${LABEL[col]}第 ${i + 1} 筆`))
+    if (col === 'payments') {
+      // 跨欄位檢查：包月等有期間的收費，到期日不能早於開始日
+      list.forEach((rec, i) => {
+        const p = rec as { date: string; validFrom?: string; validUntil?: string }
+        const from = p.validFrom ?? p.date
+        if (p.validUntil && p.validUntil < from) throw new ImportError(`${LABEL[col]}第 ${i + 1} 筆的到期日（${p.validUntil}）早於開始日（${from}）`)
+      })
+    }
     const ids = new Set<string>()
     for (const rec of list as { id: string }[]) {
       if (ids.has(rec.id)) throw new ImportError(`${LABEL[col]}有重複的 id「${rec.id}」`)
