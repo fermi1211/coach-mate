@@ -1,0 +1,1257 @@
+{
+  "target": {
+    "url": "https://fermi1211.github.io/coach-mate/",
+    "date": "2026-11-29",
+    "commit": "e49801a14878be463bd9e583a973d348b8a54d39",
+    "pagesRun": 46239591984,
+    "ciRun": 46239592089,
+    "deployedBuildTime": "2026-11-29T07:47:46.768Z"
+  },
+  "summary": {
+    "all": {
+      "PASS": 48,
+      "FAIL": 2,
+      "ERROR": 0
+    },
+    "previous": {
+      "PASS": 46,
+      "FAIL": 0
+    },
+    "new": {
+      "PASS": 2,
+      "FAIL": 2
+    }
+  },
+  "assets": {
+    "index.html": {
+      "sha256": "d91e28a8f0e1f63d1623f83844a869110a5df0cfceb8de0b96602e09dbda237e",
+      "bytes": 580,
+      "httpStatus": 200
+    },
+    "index-RyNQ6bTW.js": {
+      "sha256": "f614e2a8e58bddeae66773ef8da29fcc1ae464cc8d356806cd9cb8a3e02f48e8",
+      "bytes": 326204,
+      "httpStatus": 200
+    },
+    "index-CbElAiAF.css": {
+      "sha256": "54c31041c20ea3c47ca353e7d41c78fad06c3340471cda213dc32d892a342833",
+      "bytes": 14924,
+      "httpStatus": 200
+    },
+    "favicon.svg": {
+      "sha256": "61bc9a161de58248288e6905425d7180f0624c2865007b97d763fdac12043a66",
+      "bytes": 9522,
+      "httpStatus": 200
+    }
+  },
+  "observations": {
+    "browser": "158.0.8127.88",
+    "desktop1440": [
+      {
+        "path": "#/overview",
+        "width": 1440,
+        "height": 900,
+        "scrollWidth": 1440,
+        "navItems": 6,
+        "bottomNav": false
+      },
+      {
+        "path": "#/students",
+        "width": 1440,
+        "height": 900,
+        "scrollWidth": 1440,
+        "navItems": 6,
+        "bottomNav": false
+      },
+      {
+        "path": "#/schedule",
+        "width": 1440,
+        "height": 900,
+        "scrollWidth": 1440,
+        "navItems": 6,
+        "bottomNav": false
+      },
+      {
+        "path": "#/billing",
+        "width": 1440,
+        "height": 900,
+        "scrollWidth": 1440,
+        "navItems": 6,
+        "bottomNav": false
+      },
+      {
+        "path": "#/analytics",
+        "width": 1440,
+        "height": 900,
+        "scrollWidth": 1440,
+        "navItems": 6,
+        "bottomNav": false
+      },
+      {
+        "path": "#/settings",
+        "width": 1440,
+        "height": 900,
+        "scrollWidth": 1440,
+        "navItems": 6,
+        "bottomNav": false
+      }
+    ],
+    "mobile390": [
+      {
+        "path": "#/overview",
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "navItems": 6,
+        "bottomNav": true
+      },
+      {
+        "path": "#/students",
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "navItems": 6,
+        "bottomNav": true
+      },
+      {
+        "path": "#/schedule",
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "navItems": 6,
+        "bottomNav": true
+      },
+      {
+        "path": "#/billing",
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "navItems": 6,
+        "bottomNav": true
+      },
+      {
+        "path": "#/analytics",
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "navItems": 6,
+        "bottomNav": true
+      },
+      {
+        "path": "#/settings",
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "navItems": 6,
+        "bottomNav": true
+      }
+    ],
+    "mobile320": [
+      {
+        "path": "#/overview",
+        "width": 320,
+        "height": 667,
+        "scrollWidth": 320,
+        "navItems": 6,
+        "bottomNav": true
+      },
+      {
+        "path": "#/students",
+        "width": 320,
+        "height": 667,
+        "scrollWidth": 320,
+        "navItems": 6,
+        "bottomNav": true
+      },
+      {
+        "path": "#/schedule",
+        "width": 320,
+        "height": 667,
+        "scrollWidth": 320,
+        "navItems": 6,
+        "bottomNav": true
+      },
+      {
+        "path": "#/billing",
+        "width": 320,
+        "height": 667,
+        "scrollWidth": 320,
+        "navItems": 6,
+        "bottomNav": true
+      },
+      {
+        "path": "#/analytics",
+        "width": 320,
+        "height": 667,
+        "scrollWidth": 320,
+        "navItems": 6,
+        "bottomNav": true
+      },
+      {
+        "path": "#/settings",
+        "width": 320,
+        "height": 667,
+        "scrollWidth": 320,
+        "navItems": 6,
+        "bottomNav": true
+      }
+    ],
+    "landscape844": [
+      {
+        "path": "#/overview",
+        "width": 844,
+        "height": 390,
+        "scrollWidth": 844,
+        "navItems": 6,
+        "bottomNav": false
+      },
+      {
+        "path": "#/students",
+        "width": 844,
+        "height": 390,
+        "scrollWidth": 844,
+        "navItems": 6,
+        "bottomNav": false
+      },
+      {
+        "path": "#/schedule",
+        "width": 844,
+        "height": 390,
+        "scrollWidth": 844,
+        "navItems": 6,
+        "bottomNav": false
+      },
+      {
+        "path": "#/billing",
+        "width": 844,
+        "height": 390,
+        "scrollWidth": 844,
+        "navItems": 6,
+        "bottomNav": false
+      },
+      {
+        "path": "#/analytics",
+        "width": 844,
+        "height": 390,
+        "scrollWidth": 844,
+        "navItems": 6,
+        "bottomNav": false
+      },
+      {
+        "path": "#/settings",
+        "width": 844,
+        "height": 390,
+        "scrollWidth": 844,
+        "navItems": 6,
+        "bottomNav": false
+      }
+    ],
+    "mobile390Short": [
+      {
+        "path": "#/overview",
+        "width": 390,
+        "height": 664,
+        "scrollWidth": 390,
+        "navItems": 6,
+        "bottomNav": true
+      },
+      {
+        "path": "#/students",
+        "width": 390,
+        "height": 664,
+        "scrollWidth": 390,
+        "navItems": 6,
+        "bottomNav": true
+      },
+      {
+        "path": "#/schedule",
+        "width": 390,
+        "height": 664,
+        "scrollWidth": 390,
+        "navItems": 6,
+        "bottomNav": true
+      },
+      {
+        "path": "#/billing",
+        "width": 390,
+        "height": 664,
+        "scrollWidth": 390,
+        "navItems": 6,
+        "bottomNav": true
+      },
+      {
+        "path": "#/analytics",
+        "width": 390,
+        "height": 664,
+        "scrollWidth": 390,
+        "navItems": 6,
+        "bottomNav": true
+      },
+      {
+        "path": "#/settings",
+        "width": 390,
+        "height": 664,
+        "scrollWidth": 390,
+        "navItems": 6,
+        "bottomNav": true
+      }
+    ]
+  },
+  "results": [
+    {
+      "id": "SIT-01",
+      "title": "公開首頁、靜態資源及本機模式",
+      "state": "PASS",
+      "detail": [
+        [
+          "GET",
+          "https://fermi1211.github.io/coach-mate/",
+          "document"
+        ],
+        [
+          "GET",
+          "https://fermi1211.github.io/coach-mate/assets/index-RyNQ6bTW.js",
+          "script"
+        ],
+        [
+          "GET",
+          "https://fermi1211.github.io/coach-mate/assets/index-CbElAiAF.css",
+          "stylesheet"
+        ],
+        [
+          "GET",
+          "https://fermi1211.github.io/coach-mate/favicon.svg",
+          "other"
+        ],
+        [
+          "GET",
+          "https://fermi1211.github.io/coach-mate/favicon.svg",
+          "other"
+        ]
+      ],
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-02",
+      "title": "六頁導覽、雜湊深連結與瀏覽器返回",
+      "state": "PASS",
+      "detail": {
+        "width": 1440,
+        "pages": 6
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-03",
+      "title": "首次新增與初購共有資料、重新載入保留",
+      "state": "PASS",
+      "detail": {
+        "amount": 4800,
+        "sessions": 4,
+        "postOrExternal": 0
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-04",
+      "title": "預設自訂欄位跨重整保留並匯入客群分析",
+      "state": "PASS",
+      "priorDefect": "QA-01",
+      "detail": {
+        "fail": false,
+        "missingInAnalysis": false,
+        "gender": "女",
+        "originalValueInStorage": [
+          "女"
+        ],
+        "fieldId": "cf-gender"
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-05",
+      "title": "出席、遲到、扣課、取消與續約回寫",
+      "state": "PASS",
+      "detail": {
+        "payment": 12200,
+        "remaining": 10,
+        "statuses": 6
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-06",
+      "title": "同日時段衝突與首尾相接邊界",
+      "state": "PASS",
+      "detail": {
+        "overlaps": "10:30",
+        "adjacent": "11:00"
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-07",
+      "title": "每週重複新增、換週及批次刪除",
+      "state": "PASS",
+      "detail": {
+        "created": 4,
+        "deleted": 3,
+        "kept": "2026-11-29"
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-08",
+      "title": "每週重複的後續課堂撞時段提醒",
+      "state": "PASS",
+      "priorDefect": "QA-04",
+      "detail": {
+        "fail": false,
+        "warning": [
+          "⚠ 這個系列和 1 堂撞到了（12/6 10:00 QA 每週撞課）"
+        ],
+        "warned": true,
+        "overlaps": 2,
+        "date": "2026-12-06",
+        "time": "10:00"
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-09",
+      "title": "設定場館、時數扣堂與自營收入",
+      "state": "PASS",
+      "detail": {
+        "credits": 1.5,
+        "fixedVenueCost": 300,
+        "paid": 4800,
+        "attendedNet": 4500,
+        "absentNet": 4500,
+        "canceledNet": 4800
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-10",
+      "title": "收費新增、編輯、刪除與日期篩選",
+      "state": "PASS",
+      "detail": {
+        "original": 1200,
+        "edited": 1350,
+        "month": 0,
+        "afterDelete": 0
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-11",
+      "title": "公司教練混合抽成、級距與底薪臨界值",
+      "state": "PASS",
+      "detail": {
+        "salary": 3080,
+        "projected": 3920,
+        "previousMonth": 2000,
+        "rates": [
+          50,
+          60
+        ],
+        "salesBonus": 480
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-12",
+      "title": "標籤、自訂欄位、搜尋、封存及解除封存",
+      "state": "PASS",
+      "detail": {
+        "search": "phone and no matches",
+        "field": "測試職業",
+        "tag": "QA 標籤",
+        "tagAccessibility": [
+          "  - group \"標籤\":",
+          "    - text: 標籤",
+          "    - button \"QA 標籤\""
+        ]
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-13",
+      "title": "刪除學生確認及課程、收費連動刪除",
+      "state": "PASS",
+      "detail": {
+        "removedStudents": 1,
+        "removedLessons": 1,
+        "removedPayments": 1
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-14",
+      "title": "名單轉正式學生保留聯絡資料和關聯",
+      "state": "PASS",
+      "detail": {
+        "converted": 1,
+        "linkedStudent": true,
+        "source": "介紹"
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-15",
+      "title": "檢測排入課表與回報後更新分析",
+      "state": "PASS",
+      "detail": {
+        "tests": 1,
+        "converted": 1,
+        "classCreditsConsumed": 0
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-16",
+      "title": "檢測課程未開始時不提前要求回報成交",
+      "state": "PASS",
+      "priorDefect": "QA-05",
+      "detail": {
+        "fail": false,
+        "earlyPrompt": false,
+        "duringPrompt": false,
+        "afterPrompt": true,
+        "lessonStart": "20:00",
+        "status": "scheduled"
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-17",
+      "title": "分析銷售、排行、年比較、客群和指標使用同一組資料",
+      "state": "PASS",
+      "detail": {
+        "yearlyRevenue": 4800,
+        "previousYear": 0,
+        "attended": 1,
+        "classesSold": 4
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-18",
+      "title": "示範資料、備份下載、清除取消與跨瀏覽器情境還原",
+      "state": "PASS",
+      "detail": {
+        "students": 12,
+        "lessons": 598,
+        "payments": 91,
+        "leads": 9
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-19",
+      "title": "JSON 語法錯誤、缺少 data 及取消匯入保留資料",
+      "state": "PASS",
+      "detail": {
+        "invalidSyntax": "rejected",
+        "missingData": "rejected",
+        "canceled": "retained"
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-20",
+      "title": "備份結構不合法時拒絕覆寫現有資料",
+      "state": "PASS",
+      "priorDefect": "QA-02",
+      "detail": {
+        "fail": false,
+        "file": "匯入失敗：缺少 data 物件，這不是教練小幫手的備份\n目前的資料沒有變動。",
+        "text": "匯入失敗：缺少 data 物件，這不是教練小幫手的備份\n目前的資料沒有變動。",
+        "retained": true
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-21",
+      "title": "匯入的學生欄位缺漏時拒絕並維持網站可用",
+      "state": "PASS",
+      "priorDefect": "QA-02",
+      "detail": {
+        "fail": false,
+        "message": "匯入失敗：學生第 1 筆的「電話（phone）」欄位缺少或格式不對\n目前的資料沒有變動。",
+        "retained": true,
+        "browserErrors": []
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-22",
+      "title": "備份文字複製、貼上還原與深色設定持久化",
+      "state": "PASS",
+      "detail": {
+        "studentRestored": true,
+        "color": "dark",
+        "clipboardPermissions": "granted in test"
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-23",
+      "title": "手機 390×844，六頁導航與新增學生、排課、出席",
+      "state": "PASS",
+      "detail": {
+        "viewport": "390×844",
+        "pages": 6,
+        "creditsLeft": 1
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-24",
+      "title": "窄版 320×667，六頁導覽及分析頁籤可切換",
+      "state": "PASS",
+      "detail": {
+        "viewport": "320×667",
+        "pages": 6,
+        "analysisTabs": 7
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-25",
+      "title": "橫向 844×390 六頁導覽與表單送出",
+      "state": "PASS",
+      "detail": {
+        "viewport": "844×390",
+        "pages": 6
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-26",
+      "title": "鍵盤焦點在排課對話框內循環且關閉後返回",
+      "state": "PASS",
+      "priorDefect": "QA-06",
+      "detail": {
+        "fail": false,
+        "initialFocus": {
+          "inside": true,
+          "active": "課程"
+        },
+        "firstTab": {
+          "inside": true,
+          "active": "檢測（不扣堂）"
+        },
+        "tabSteps": 36,
+        "tabOutside": 0,
+        "focusRestored": true
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-27",
+      "title": "同一瀏覽器兩分頁更新後資料可見且無設定覆蓋",
+      "state": "PASS",
+      "priorDefect": "QA-07",
+      "detail": {
+        "fail": false,
+        "workType": "company",
+        "finalTheme": "dark",
+        "otherTheme": "dark"
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-28",
+      "title": "俱樂部教練排課時要求登記場館",
+      "state": "PASS",
+      "priorDefect": "QA-08",
+      "detail": {
+        "fail": false,
+        "blocked": true,
+        "guidance": true,
+        "assigned": true
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-29",
+      "title": "儲存配額失敗後保留資料並允許修正重試",
+      "state": "PASS",
+      "priorDefect": "QA-03",
+      "detail": {
+        "fail": false,
+        "dialogClosed": false,
+        "draft": "QA 待重試",
+        "storedStudents": [
+          "QA 原有學生"
+        ],
+        "after": [
+          "QA 原有學生",
+          "QA 待重試"
+        ],
+        "simulatedQuota": true
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-30",
+      "title": "取消刪除重複課程時保留該課程",
+      "state": "PASS",
+      "priorDefect": "QA-09",
+      "detail": {
+        "fail": false,
+        "afterCancel": [
+          "2026-11-29",
+          "2026-12-06",
+          "2026-12-13",
+          "2026-12-20"
+        ],
+        "afterSingle": [
+          "2026-12-06",
+          "2026-12-13",
+          "2026-12-20"
+        ]
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-31",
+      "title": "排課與收費的第一個選項有正確無障礙名稱",
+      "state": "PASS",
+      "priorDefect": "QA-10",
+      "detail": {
+        "fail": false,
+        "durationCorrect": true,
+        "billingCorrect": true,
+        "scheduleAccessibility": [
+          "  - button \"關閉\": ✕",
+          "    - button \"課程\" [pressed]",
+          "    - button \"檢測（不扣堂）\"",
+          "      - button \"1 小時\" [pressed]",
+          "      - button \"1.5 小時\"",
+          "      - button \"自訂\"",
+          "  - button \"取消\"",
+          "  - button \"排入課表\""
+        ],
+        "billingAccessibility": [
+          "  - button \"關閉\": ✕",
+          "      - button \"續約／購買堂數\" [pressed]",
+          "      - button \"單堂\"",
+          "      - button \"訂金\"",
+          "      - button \"其他\"",
+          "  - button \"體驗・$1,200\"",
+          "  - button \"10 堂・$11,000\"",
+          "  - button \"20 堂・$20,000\"",
+          "  - spinbutton \"金額\"",
+          "  - spinbutton \"增加堂數\"",
+          "  - button \"取消\"",
+          "  - button \"儲存\""
+        ]
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-32",
+      "title": "自訂方案依單價乘堂數並回寫學生和收費",
+      "state": "PASS",
+      "detail": {
+        "unit": 800,
+        "classes": 3,
+        "total": 2400
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-33",
+      "title": "總覽的餘堂與久未上課提醒隨新排課更新",
+      "state": "PASS",
+      "detail": {
+        "remaining": 1,
+        "idleDays": 28,
+        "reminderCleared": true
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "SIT-34",
+      "title": "窄版關鍵指標的金額維持同一行",
+      "state": "PASS",
+      "priorDefect": "QA-11",
+      "detail": {
+        "fail": false,
+        "text": "$667,400",
+        "lines": 1,
+        "viewport": 320
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "RT-01",
+      "title": "舊版無設定時的三個內建欄位可恢復並重新匯出還原",
+      "state": "PASS",
+      "detail": {
+        "fail": false,
+        "first": [
+          "女",
+          "1995-06-12",
+          "設計師"
+        ],
+        "restored": [
+          "女",
+          "1995-06-12",
+          "設計師"
+        ],
+        "originalKeysPreserved": true
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "RT-02",
+      "title": "舊版歧義欄位交由人工選擇，儲存後重整仍正確",
+      "state": "PASS",
+      "detail": {
+        "fail": false,
+        "gender": "",
+        "job": "",
+        "reviewVisible": true,
+        "original": "其他",
+        "after": {
+          "gender": "",
+          "job": "其他",
+          "review": false
+        }
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "RT-03",
+      "title": "薪資規則缺巢狀必要欄位時拒絕匯入",
+      "state": "PASS",
+      "detail": {
+        "fail": false,
+        "accepted": false,
+        "retained": true,
+        "settingsBlank": false,
+        "billingBlank": false,
+        "errorsBeforeReload": [],
+        "errorsAfterReload": [],
+        "message": "匯入失敗：薪資規則的「鐘點抽成（baseRate）」欄位缺少或格式不對\n目前的資料沒有變動。"
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "RT-04",
+      "title": "重複排課部分寫入失敗後重試不應新增重複課",
+      "state": "PASS",
+      "detail": {
+        "fail": false,
+        "partial": [],
+        "byDate": {
+          "2026-11-29": 1,
+          "2026-12-06": 1,
+          "2026-12-13": 1,
+          "2026-12-20": 1
+        },
+        "seriesCount": 1,
+        "simulatedQuotaForBatchContainingThird": true
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "RT-05",
+      "title": "新增學生姓名自動聚焦後，Escape 回到開啟按鈕",
+      "state": "PASS",
+      "detail": {
+        "fail": false,
+        "initial": true,
+        "restored": true,
+        "focus": "BUTTON"
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "RT-06",
+      "title": "跨午夜的檢測只在實際結束後提示",
+      "state": "PASS",
+      "detail": {
+        "fail": false,
+        "date": "2026-11-29",
+        "start": "23:30",
+        "duration": 60,
+        "promptAtMidnight": false,
+        "promptAfterEnd": true
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "RT-07",
+      "title": "手機短高視窗的學生、排課及出席",
+      "state": "PASS",
+      "detail": {
+        "viewport": "390×664",
+        "pages": 6,
+        "creditsLeft": 1
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "RT-08",
+      "title": "曾寫入不完整薪資設定的舊瀏覽器可開啟設定與收費",
+      "state": "PASS",
+      "detail": {
+        "defaultBaseRate": 50,
+        "lessonTiers": [],
+        "payments": 1,
+        "importConfirmed": true,
+        "runtimeErrors": [],
+        "fail": false
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "RT-09",
+      "title": "錯誤薪資級距的檔案與貼上文字入口都禁止覆寫",
+      "state": "PASS",
+      "detail": {
+        "fail": false,
+        "file": "匯入失敗：薪資規則「lessonTiers」第 1 筆的「抽成（rate）」欄位缺少或格式不對\n目前的資料沒有變動。",
+        "text": "匯入失敗：薪資規則的「業績級距（salesTiers）」欄位缺少或必須是陣列\n目前的資料沒有變動。",
+        "retained": true
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "RT-10",
+      "title": "從首版留存欄位不完整的學生時，能進學生頁復原",
+      "state": "PASS",
+      "detail": {
+        "fail": false,
+        "archivedBuild": "index-Dr1t4qBl.js",
+        "publishedBuild": "index-RyNQ6bTW.js",
+        "oldImportAccepted": true,
+        "originalUnchangedBeforeConfirm": true,
+        "repaired": {
+          "id": "qa-legacy-broken",
+          "name": "QA 首版不完整學生",
+          "phone": "",
+          "pricePerLesson": 0,
+          "owner": "self",
+          "tags": [],
+          "fields": {},
+          "note": "",
+          "archived": false,
+          "createdAt": "2026-11-29"
+        },
+        "bannerCleared": true,
+        "recoveredValidBackup": true,
+        "pageErrors": []
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-Dr1t4qBl.js",
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "RT-11",
+      "title": "人工補正舊欄位時，不可把文字分配到不相容的日期欄",
+      "state": "PASS",
+      "detail": {
+        "fail": false,
+        "disabled": true,
+        "label": "放到「生日」（格式不符：需要日期）",
+        "pending": true,
+        "birth": "",
+        "retained": "其他"
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "RT-12",
+      "title": "設定頁顯示公開部署的提交連結與台灣建置時間",
+      "state": "PASS",
+      "detail": {
+        "fail": false,
+        "href": "https://github.com/fermi1211/coach-mate/commit/e49801a14878be463bd9e583a973d348b8a54d39",
+        "detail": "關於\n版本\nv0.1（第一階段：網頁版）\n建置\ne49801a ・ 2026/11/29 15:47（台灣時間）\n資料存放位置\n這台裝置的瀏覽器（換裝置或清除瀏覽器資料就會不見，請定期匯出備份）"
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "RT-13",
+      "title": "隔離的舊紀錄可下載原文，取消／確認移除只影響該紀錄",
+      "state": "PASS",
+      "detail": {
+        "fail": false,
+        "downloadedRaw": true,
+        "acceptedAfterCancel": true,
+        "remaining": [
+          {
+            "id": "qa-intact",
+            "name": "QA 正常學生",
+            "phone": "0900000000",
+            "pricePerLesson": 1000,
+            "owner": "self",
+            "tags": [],
+            "fields": {},
+            "note": "",
+            "archived": false,
+            "createdAt": "2026-11-29"
+          }
+        ],
+        "errors": []
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "RT-14",
+      "title": "先編輯可補齊的學生，再確認補齊時應保留已儲存的修改",
+      "state": "FAIL",
+      "defect": "R4-01",
+      "detail": {
+        "fail": true,
+        "stillOffered": true,
+        "before": {
+          "phone": "0900000042",
+          "pricePerLesson": 1500
+        },
+        "after": {
+          "phone": "",
+          "pricePerLesson": 0
+        }
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "RT-15",
+      "title": "已寫入日期／數字欄的無效舊值可移回待確認並移至適合欄位",
+      "state": "PASS",
+      "detail": {
+        "fail": false,
+        "movedBack": {
+          "cf-birthday": "其他",
+          "cf-coach-count": "不詳"
+        },
+        "incompatibleOptionsDisabled": 6,
+        "resolved": {
+          "job": "其他",
+          "note": "不詳",
+          "reviewVisible": false
+        }
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    },
+    {
+      "id": "RT-16",
+      "title": "舊值長得像日期但不是有效日曆日期時，不可分配到日期欄",
+      "state": "FAIL",
+      "defect": "R4-02",
+      "detail": {
+        "fail": true,
+        "selectable": true,
+        "stored": "2026-02-30",
+        "shown": "",
+        "pending": false
+      },
+      "errors": [],
+      "failed": [],
+      "js": [
+        "index-RyNQ6bTW.js"
+      ]
+    }
+  ]
+}
