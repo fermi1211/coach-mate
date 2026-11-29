@@ -27,6 +27,11 @@ const serverApi = {
     await Promise.all(docs.map((doc) => req<T>('PUT', `/${col}/${encodeURIComponent(doc.id)}`, doc)))
   },
   remove: (col: CollectionName, id: string) => req<void>('DELETE', `/${col}/${encodeURIComponent(id)}`),
+  /** 移除載入時被隔離的原始紀錄；後端的資料一定有 id */
+  removeRaw: async (col: CollectionName, raws: unknown[]) => {
+    const ids = raws.map((r) => (r as { id?: unknown })?.id).filter((id): id is string => typeof id === 'string')
+    await Promise.all(ids.map((id) => req<void>('DELETE', `/${col}/${encodeURIComponent(id)}`)))
+  },
   saveSettings: (s: Settings) => req<Settings>('PUT', '/settings', s),
   /** 只寫入有變動的欄位；後端沒有欄位層級 API，先讀最新設定再合併 */
   patchSettings: async (patch: Partial<Settings>, base: Settings) => {
@@ -89,6 +94,13 @@ const localApi: typeof serverApi = {
       if (i >= 0) list[i] = doc
       else list.push(doc)
     }
+    writeSnap(snap)
+  },
+  // 被隔離的紀錄可能連 id 都沒有，用整筆內容比對後移除
+  removeRaw: async (col, raws) => {
+    const drop = new Set(raws.map((r) => JSON.stringify(r)))
+    const snap = readSnap()
+    ;(snap.data as Record<string, unknown[]>)[col] = (snap.data[col] as unknown[]).filter((x) => !drop.has(JSON.stringify(x)))
     writeSnap(snap)
   },
   remove: async (col, id) => {

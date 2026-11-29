@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import './App.css'
+import DataIssuesBanner from './DataIssuesBanner'
 import Analytics from './pages/Analytics'
 import Billing from './pages/Billing'
 import Overview from './pages/Overview'
@@ -88,7 +89,7 @@ export default function App() {
           </nav>
         </aside>
         <main className="main">
-          {error ? <div className="banner error">{error}</div> : loading ? <p className="muted">載入中…</p> : content}
+          {error ? <div className="banner error">{error}</div> : loading ? <p className="muted">載入中…</p> : <><DataIssuesBanner />{content}</>}
         </main>
         <nav className="tabbar">
           {PAGES.map((p) => (
