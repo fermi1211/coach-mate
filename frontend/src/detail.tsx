@@ -4,7 +4,7 @@ import { BILLING_LABEL, billingOf, referralsOf, studentStats } from './calc'
 import { paymentDetail } from './forms'
 import { useStore } from './store'
 import type { Measurement, Student, Workout, WorkoutItem } from './types'
-import { Empty, Field, Modal, Segmented, num } from './ui'
+import { Empty, Field, Modal, Segmented, Tag, num } from './ui'
 import { fmtMD, money, today, uid } from './util'
 
 type Tab = 'info' | 'inbody' | 'workout'
@@ -13,7 +13,7 @@ export function StudentDetail({ student, onEdit, onClose }: { student: Student; 
   const [tab, setTab] = useState<Tab>('info')
   return (
     <Modal title={student.name} onClose={onClose} wide>
-      <div className="toolbar">
+      <div className="row wrap">
         <Segmented value={tab} onChange={setTab} options={[['info', '概要'], ['inbody', 'InBody'], ['workout', '訓練菜單']]} />
         <span className="spacer" />
         <button type="button" className="sm" onClick={onEdit}>編輯資料</button>
@@ -37,7 +37,7 @@ function Info({ st }: { st: Student }) {
   return (
     <div className="form">
       <dl className="kv">
-        <dt>計費方式</dt><dd>{BILLING_LABEL[b]}{st.substitute && <span className="badge muted"> 代課</span>}</dd>
+        <dt>計費方式</dt><dd>{BILLING_LABEL[b]}{st.substitute && <> <Tag tone="violet">代課</Tag></>}</dd>
         <dt>{b === 'period' ? '包月到期' : '剩餘堂數'}</dt>
         <dd>{b === 'period' ? stats.periodUntil ?? '—' : b === 'single' ? '單堂制' : `${stats.remaining} 堂`}</dd>
         <dt>已上堂數</dt><dd>{stats.totalAttended} 堂</dd>
