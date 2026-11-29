@@ -315,3 +315,8 @@ input[type="checkbox"] { width: auto; min-height: 0; }
 /* ---------- 月度回顧 ---------- */
 .up { color: var(--ok); }
 .down { color: var(--danger); }
+
+/* ---------- 拍照帶入 ---------- */
+.scan-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 10px; }
+.scan-result { flex-basis: 100%; }
+.scan-text { white-space: pre-wrap; font-size: 12px; max-height: 160px; overflow: auto; background: var(--surface-2); padding: 8px; border-radius: 8px; margin: 6px 0 0; }

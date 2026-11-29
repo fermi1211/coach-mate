@@ -1,7 +1,8 @@
 // 共用表單：學生、排課、收費、續約、名單
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { fitsField, resolveLegacyField } from './legacy'
 import { BILLING_LABEL, billingOf, contractOn, EVENT_KIND_LABEL, expiryFor, findConflicts, LEAD_SOURCES, LEAD_STATUS_LABEL, periodEnd, STATUS_LABEL, studentStats } from './calc'
+import { progressLabel, scanReceipt, type OcrProgress, type Scanned } from './ocr'
 import { useStore } from './store'
 import type { Collections, Lead, Lesson, LessonStatus, Payment, PaymentKind, PersonalEvent, Student } from './types'
 import { Field, Modal, Segmented, num, useNav } from './ui'
@@ -395,6 +396,18 @@ export function PaymentForm({
             ))}
           </div>
         )}
+        <ScanBox
+          onResult={(r) => {
+            const patch: Partial<Payment> = {}
+            if (r.amount) patch.amount = r.amount
+            if (r.sessions && f.kind !== 'period' && f.kind !== 'single') patch.sessions = r.sessions
+            if (r.date) {
+              patch.date = r.date
+              if (f.kind === 'period') patch.validFrom = r.date
+            }
+            set(patch)
+          }}
+        />
         {f.kind === 'addon' && (
           <p className={`small ${parent ? 'muted' : 'warn'}`}>
             {parent ? `會綁到 ${parent.date} 的 ${parent.sessions} 堂主約（${money(parent.amount)}）` : '⚠ 這位學生在這天之前沒有購買堂數的主約，加購會沒有綁定的主約'}
@@ -465,6 +478,64 @@ export function PaymentForm({
         </div>
       </form>
     </Modal>
+  )
+}
+
+/** 拍合約或收據：辨識後把找到的值帶進表單，使用者確認後才儲存 */
+function ScanBox({ onResult }: { onResult: (r: Scanned) => void }) {
+  const file = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState<OcrProgress | null>(null)
+  const [result, setResult] = useState<Scanned | null>(null)
+  const [error, setError] = useState('')
+
+  async function pick(file?: File) {
+    if (!file) return
+    setError('')
+    setResult(null)
+    setBusy({ status: 'loading tesseract core', progress: 0 })
+    try {
+      const r = await scanReceipt(file, setBusy)
+      setResult(r)
+      onResult(r)
+    } catch {
+      setError('辨識失敗，請重拍一張或手動輸入')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const found = result && [
+    result.sessions && `${result.sessions} 堂`,
+    result.amount && money(result.amount),
+    result.date,
+  ].filter(Boolean)
+
+  return (
+    <div className="scan-box">
+      <button type="button" className="sm" disabled={!!busy} onClick={() => file.current?.click()}>📷 拍合約／收據帶入</button>
+      <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
+      {busy ? (
+        <span className="muted small" role="status">
+          {progressLabel(busy)}{busy.status === 'recognizing text' ? ` ${Math.round(busy.progress * 100)}%` : '…'}
+        </span>
+      ) : (
+        !result && !error && <span className="muted small">照片只在這台裝置上辨識，不會上傳</span>
+      )}
+      {error && <span className="warn small" role="alert">{error}</span>}
+      {result && (
+        <div className="scan-result">
+          <span className={`small ${found?.length ? '' : 'warn'}`} role="status">
+            {found?.length ? `已帶入：${found.join('・')}，請確認後再儲存` : '沒找到堂數、金額或日期，請手動輸入'}
+          </span>
+          {result.text && (
+            <details>
+              <summary className="muted small">看辨識出的文字</summary>
+              <pre className="scan-text">{result.text}</pre>
+            </details>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 
