@@ -18,14 +18,24 @@ const oneOf = (...xs: string[]): Check => (v) => typeof v === 'string' && xs.inc
 const opt = (c: Check): Check => (v) => v === undefined || v === null || c(v)
 const strArr: Check = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string')
 const strMap: Check = (v) => isObj(v) && Object.values(v).every((x) => typeof x === 'string')
+/** 物件陣列：每一筆都要符合 rules */
+const recList = (rules: Record<string, Check>): Check => (v) => Array.isArray(v) && v.every((x) => isObj(x) && Object.entries(rules).every(([k, ok]) => ok(x[k])))
+const RELATION: Record<string, Check> = { id: nonEmpty, name: str, relation: str, phone: str }
+const WORKOUT_ITEM: Record<string, Check> = { name: str, sets: numb, reps: str, weight: str }
 
-const LABEL: Record<keyof Collections, string> = { students: '學生', lessons: '課程', payments: '收費', leads: '名單' }
+export const COLLECTION_LABEL: Record<keyof Collections, string> = {
+  students: '學生', lessons: '課程', payments: '收費', leads: '名單', measurements: 'InBody 紀錄', workouts: '訓練菜單', events: '個人行程',
+}
+const LABEL = COLLECTION_LABEL
+
+export const emptyCollections = (): Collections => ({ students: [], lessons: [], payments: [], leads: [], measurements: [], workouts: [], events: [] })
 
 const RULES: Record<keyof Collections, Record<string, Check>> = {
   students: {
-    id: nonEmpty, name: nonEmpty, phone: str, pricePerLesson: numb, billing: opt(oneOf('package', 'single')),
+    id: nonEmpty, name: nonEmpty, phone: str, pricePerLesson: numb, billing: opt(oneOf('package', 'single', 'period')),
     owner: oneOf('self', 'company'), tags: strArr, fields: strMap, legacyFields: opt(strMap), expiresOn: opt(date), note: str,
-    archived: bool, priorLessons: opt(numb), createdAt: date,
+    archived: bool, priorLessons: opt(numb), referrerId: opt(str), relations: opt(recList(RELATION)), substitute: opt(bool),
+    createdAt: date,
   },
   lessons: {
     id: nonEmpty, kind: oneOf('lesson', 'assessment'), studentId: opt(str), leadId: opt(str), date, start: time,
@@ -34,18 +44,27 @@ const RULES: Record<keyof Collections, Record<string, Check>> = {
   },
   payments: {
     id: nonEmpty, studentId: nonEmpty, date, amount: numb, method: oneOf('cash', 'transfer', 'card'),
-    kind: oneOf('package', 'single', 'deposit', 'other'), sessions: numb, note: str,
+    kind: oneOf('package', 'addon', 'period', 'single', 'deposit', 'other'), sessions: numb, note: str,
+    parentId: opt(str), validFrom: opt(date), validUntil: opt(date),
   },
   leads: {
     id: nonEmpty, name: nonEmpty, phone: str, source: str,
     status: oneOf('new', 'contacted', 'assessed', 'converted', 'declined'),
     assessmentResult: opt(oneOf('won', 'lost', 'again')), note: str, createdAt: date, studentId: opt(str),
   },
+  measurements: {
+    id: nonEmpty, studentId: nonEmpty, date, weight: opt(numb), bodyFat: opt(numb), muscle: opt(numb), bmi: opt(numb),
+    visceral: opt(numb), photo: opt(str), note: str,
+  },
+  workouts: { id: nonEmpty, studentId: nonEmpty, date, title: str, items: recList(WORKOUT_ITEM), note: str },
+  events: {
+    id: nonEmpty, title: nonEmpty, kind: oneOf('training', 'personal'), date, start: time, duration: numb, note: str, seriesId: opt(str),
+  },
 }
 
 const SETTINGS_RULES: Record<string, Check> = {
   workType: oneOf('self', 'company'), role: oneOf('club', 'freelance'), billingDefault: oneOf('package', 'single'),
-  defaultDuration: numb, minutesPerCredit: numb, lowRemaining: numb, inactiveDays: numb,
+  defaultDuration: numb, minutesPerCredit: numb, lowRemaining: numb, inactiveDays: numb, validityDays: numb,
   theme: oneOf('system', 'light', 'dark'),
 }
 const SETTINGS_LISTS: Record<string, Record<string, Check>> = {
@@ -74,6 +93,8 @@ const FIELD_LABEL: Record<string, string> = {
   method: '付款方式', sessions: '堂數', source: '來源', assessmentResult: '檢測結果', mode: '計薪方式',
   baseRate: '鐘點抽成', salesRate: '簽約抽成', baseSalary: '底薪', baseMode: '底薪方式', baseThreshold: '堂數門檻',
   lessonTiers: '鐘點級距', salesTiers: '業績級距', min: '門檻', rate: '抽成', value: '數值',
+  referrerId: '介紹人', relations: '關係人', substitute: '代課', parentId: '綁定主約', validFrom: '開始日', validUntil: '到期日',
+  weight: '體重', bodyFat: '體脂率', muscle: '骨骼肌', bmi: 'BMI', visceral: '內臟脂肪', photo: '照片', title: '標題', items: '動作',
 }
 export const fieldLabel = (k: string) => (FIELD_LABEL[k] ? `${FIELD_LABEL[k]}（${k}）` : k)
 
@@ -118,7 +139,7 @@ export function parseSnapshot(raw: unknown): Snapshot {
   if (raw.version !== SNAPSHOT_VERSION) throw new ImportError(`不支援的備份版本（${String(raw.version ?? '缺少')}），目前只支援第 ${SNAPSHOT_VERSION} 版`)
   if (!isObj(raw.data)) throw new ImportError('缺少 data 物件，這不是教練小幫手的備份')
   checkSettings(raw.settings)
-  const data: Collections = { students: [], lessons: [], payments: [], leads: [] }
+  const data: Collections = emptyCollections()
   for (const col of Object.keys(RULES) as (keyof Collections)[]) {
     const list = raw.data[col]
     if (list === undefined) continue
@@ -171,6 +192,9 @@ const FILL: Record<keyof Collections, (today: string) => Obj> = {
   // 補 0 堂與「其他」類型：不會憑空增加學生的堂數
   payments: () => ({ method: 'transfer', kind: 'other', sessions: 0, note: '' }),
   leads: (today) => ({ phone: '', source: '其他', status: 'new', note: '', createdAt: today }),
+  measurements: () => ({ note: '' }),
+  workouts: () => ({ title: '', items: [], note: '' }),
+  events: () => ({ kind: 'personal', note: '' }),
 }
 
 /**
@@ -192,7 +216,7 @@ export type BrokenRecord = { col: keyof Collections; raw: unknown; reason: strin
 export type Triage = { data: Collections; repaired: RepairedRecord[]; broken: BrokenRecord[] }
 
 export function triageCollections(input: Partial<Record<keyof Collections, unknown>>, today: string): Triage {
-  const out: Triage = { data: { students: [], lessons: [], payments: [], leads: [] }, repaired: [], broken: [] }
+  const out: Triage = { data: emptyCollections(), repaired: [], broken: [] }
   for (const col of Object.keys(RULES) as (keyof Collections)[]) {
     const list = input[col]
     if (!Array.isArray(list)) continue

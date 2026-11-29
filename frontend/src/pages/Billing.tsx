@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { paymentsIn, salaryFor, venueCosts } from '../calc'
-import { METHOD_LABEL, PAY_KIND_SHORT, PaymentForm } from '../forms'
+import { METHOD_LABEL, paymentDetail, PaymentForm } from '../forms'
 import { useStore } from '../store'
 import type { Payment } from '../types'
 import { Card, Empty, PageHead, Segmented, Stat, useNav } from '../ui'
@@ -132,7 +132,7 @@ export default function Billing() {
                 <div className="grow">
                   <strong>{nameOf(p.studentId)}</strong>
                   <div className="muted small">
-                    {p.date}　{METHOD_LABEL[p.method]}　{PAY_KIND_SHORT[p.kind]}{p.sessions > 0 && p.kind === 'package' ? ` ${p.sessions} 堂` : ''}{p.note ? `　${p.note}` : ''}
+                    {p.date}　{METHOD_LABEL[p.method]}　{paymentDetail(p, data)}{p.note ? `　${p.note}` : ''}
                   </div>
                 </div>
                 <strong>{money(p.amount)}</strong>

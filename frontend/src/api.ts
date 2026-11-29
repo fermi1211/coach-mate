@@ -46,10 +46,10 @@ const serverApi = {
 // 以 `npm run build:static` 打包時啟用，介面與 serverApi 相同。
 
 const KEY = 'coach-mate:v1'
-const COLS: CollectionName[] = ['students', 'lessons', 'payments', 'leads']
+const COLS: CollectionName[] = ['students', 'lessons', 'payments', 'leads', 'measurements', 'workouts', 'events']
 
 function emptySnap(): Snapshot {
-  return { version: 1, settings: null, data: { students: [], lessons: [], payments: [], leads: [] } }
+  return { version: 1, settings: null, data: Object.fromEntries(COLS.map((c) => [c, []])) }
 }
 
 function readSnap(): Snapshot {

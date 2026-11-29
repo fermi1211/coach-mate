@@ -1,6 +1,7 @@
 // 載入時發現舊版留下的不完整資料：說明狀況，並提供確認補齊、下載原始資料、移除等復原方式
 import { useStore } from './store'
 import { today } from './util'
+import { COLLECTION_LABEL } from './validate'
 
 // 只顯示中文名稱，提示比較好讀
 const FIELD_LABEL_SHORT: Record<string, string> = {
@@ -9,7 +10,7 @@ const FIELD_LABEL_SHORT: Record<string, string> = {
   sessions: '堂數（0）', source: '來源',
 }
 
-const LABEL = { students: '學生', lessons: '課程', payments: '收費', leads: '名單' } as const
+const LABEL = COLLECTION_LABEL
 
 const nameOf = (doc: unknown) => {
   const d = doc as { name?: unknown; date?: unknown; id?: unknown }

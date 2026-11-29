@@ -1,6 +1,6 @@
 import { LOCAL_ONLY } from '../api'
 import { useState } from 'react'
-import { consumes, conversion, inactive, lowRemaining, paymentsIn, STATUS_LABEL, studentStats, takeHome } from '../calc'
+import { consumes, conversion, inactive, lessonPrice, lowRemaining, paymentsIn, STATUS_LABEL, studentStats, takeHome } from '../calc'
 import { LeadForm, LessonForm, StudentForm } from '../forms'
 import { buildDemo } from '../demo'
 import { useStore } from '../store'
@@ -96,7 +96,11 @@ function Dashboard() {
       : [addMonths(monthStart(t), offset), monthEnd(addMonths(monthStart(t), offset))]
   const rl = data.lessons.filter((l) => l.date >= from && l.date <= to)
   const done = rl.filter(consumes)
-  const price = (id?: string) => data.students.find((s) => s.id === id)?.pricePerLesson ?? 0
+  // 依上課當天有效的合約單價計算
+  const price = (l: Lesson) => {
+    const st = data.students.find((s) => s.id === l.studentId)
+    return st ? lessonPrice(st, l.date, data) : 0
+  }
   const pending = rl.filter((l) => l.kind === 'lesson' && l.status === 'scheduled').length
   const assessments = rl.filter((l) => l.kind === 'assessment' && l.status !== 'cancelled').length
 
@@ -131,7 +135,7 @@ function Dashboard() {
       >
         <div className="stats inner">
           <Stat value={<>{done.length}<small>堂</small></>} label="上到的課" sub={`${new Set(done.map((l) => l.studentId)).size} 位學生`} />
-          <Stat value={money(sum(done, (l) => price(l.studentId)))} label="課程收入" sub="照每位學生的單價" />
+          <Stat value={money(sum(done, price))} label="課程收入" sub="照上課當天的合約單價" />
           <Stat value={money(sum(paymentsIn(data, from, to), (p) => p.amount))} label="收到的錢" sub="照收費日期" />
         </div>
         <p className="muted small">

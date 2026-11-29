@@ -1,9 +1,9 @@
 // 共用表單：學生、排課、收費、續約、名單
 import { useState, type FormEvent } from 'react'
 import { fitsField, resolveLegacyField } from './legacy'
-import { billingOf, LEAD_SOURCES, LEAD_STATUS_LABEL, STATUS_LABEL, studentStats } from './calc'
+import { BILLING_LABEL, billingOf, contractOn, EVENT_KIND_LABEL, expiryFor, findConflicts, LEAD_SOURCES, LEAD_STATUS_LABEL, periodEnd, STATUS_LABEL, studentStats } from './calc'
 import { useStore } from './store'
-import type { Lead, Lesson, LessonStatus, Payment, PaymentKind, Student } from './types'
+import type { Collections, Lead, Lesson, LessonStatus, Payment, PaymentKind, PersonalEvent, Student } from './types'
 import { Field, Modal, Segmented, num, useNav } from './ui'
 import { addDays, fmtMD, money, today, uid } from './util'
 
@@ -59,7 +59,7 @@ export function StudentForm({
       if (!student && n > 0 && !initialPaid) {
         const ok = await save('payments', {
           id: initialPayId, studentId: f.id, date: today(), amount: num(initial.amount), method: 'transfer',
-          kind: 'package', sessions: n, note: '首次購買',
+          kind: 'package', sessions: n, note: '首次購買', validUntil: expiryFor(today(), n, settings),
         })
         if (!ok) return
         setInitialPaid(true)
@@ -75,9 +75,13 @@ export function StudentForm({
     if (!student) return
     const lessons = data.lessons.filter((l) => l.studentId === student.id).map((l) => l.id)
     const pays = data.payments.filter((p) => p.studentId === student.id).map((p) => p.id)
-    if (!confirm(`確定刪除「${student.name}」？\n連同 ${lessons.length} 堂課與 ${pays.length} 筆收費紀錄都會刪掉，無法復原。\n只是不再上課的話，建議用「封存」。`)) return
+    const ms = data.measurements.filter((m) => m.studentId === student.id).map((m) => m.id)
+    const ws = data.workouts.filter((w) => w.studentId === student.id).map((w) => w.id)
+    if (!confirm(`確定刪除「${student.name}」？\n連同 ${lessons.length} 堂課、${pays.length} 筆收費、${ms.length} 筆 InBody 與 ${ws.length} 份菜單都會刪掉，無法復原。\n只是不再上課的話，建議用「封存」。`)) return
     if (!(await removeMany('lessons', lessons))) return
     if (!(await removeMany('payments', pays))) return
+    if (!(await removeMany('measurements', ms))) return
+    if (!(await removeMany('workouts', ws))) return
     if (!(await removeMany('students', [student.id]))) return
     onClose()
   }
@@ -99,9 +103,10 @@ export function StudentForm({
           </Field>
           <Field label="計費方式">
             <select value={f.billing ?? ''} onChange={(e) => set({ billing: (e.target.value || undefined) as Student['billing'] })}>
-              <option value="">跟預設（{settings.billingDefault === 'package' ? '包堂制' : '單堂制'}）</option>
+              <option value="">跟預設（{BILLING_LABEL[settings.billingDefault]}）</option>
               <option value="package">包堂制</option>
               <option value="single">單堂制</option>
+              <option value="period">期限制（包月）</option>
             </select>
           </Field>
           {settings.workType === 'company' && (
@@ -218,9 +223,25 @@ export function StudentForm({
           </div>
         )}
 
+        <Field label="介紹人（選填）" hint="會統計每位學生介紹了幾位、帶來多少收入">
+          <select value={f.referrerId ?? ''} onChange={(e) => set({ referrerId: e.target.value || undefined })}>
+            <option value="">沒有／不是學生介紹</option>
+            {data.students
+              .filter((x) => x.id !== f.id)
+              .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'))
+              .map((x) => <option key={x.id} value={x.id}>{x.name}{x.archived ? '（封存）' : ''}</option>)}
+          </select>
+        </Field>
+
+        <RelationsEditor value={f.relations ?? []} onChange={(relations) => set({ relations: relations.length ? relations : undefined })} />
+
         <Field label="備註">
           <textarea rows={2} value={f.note} onChange={(e) => set({ note: e.target.value })} />
         </Field>
+
+        <label className="check">
+          <input type="checkbox" checked={!!f.substitute} onChange={(e) => set({ substitute: e.target.checked || undefined })} /> 代課學生（幫其他教練代課，不列入自己的客群、排行與提醒）
+        </label>
 
         {student && (
           <label className="check">
@@ -236,18 +257,58 @@ export function StudentForm({
   )
 }
 
+function RelationsEditor({ value, onChange }: { value: NonNullable<Student['relations']>; onChange: (v: NonNullable<Student['relations']>) => void }) {
+  const upd = (i: number, patch: Partial<NonNullable<Student['relations']>[number]>) => onChange(value.map((r, k) => (k === i ? { ...r, ...patch } : r)))
+  return (
+    <div className="sub-box" role="group" aria-label="關係人">
+      <div className="row">
+        <span className="field-label grow">關係人（家人、緊急聯絡人）</span>
+        <button type="button" className="sm ghost" onClick={() => onChange([...value, { id: uid(), name: '', relation: '', phone: '' }])}>＋ 新增</button>
+      </div>
+      {value.map((r, i) => (
+        <div key={r.id} className="rel-row">
+          <input aria-label="關係人姓名" placeholder="姓名" value={r.name} onChange={(e) => upd(i, { name: e.target.value })} />
+          <input aria-label="關係" placeholder="關係（例如：媽媽）" value={r.relation} onChange={(e) => upd(i, { relation: e.target.value })} />
+          <input aria-label="關係人電話" type="tel" placeholder="電話" value={r.phone} onChange={(e) => upd(i, { phone: e.target.value })} />
+          <button type="button" className="sm ghost danger" aria-label={`移除關係人 ${r.name}`} onClick={() => onChange(value.filter((_, k) => k !== i))}>✕</button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 // ---------------- 續約 / 記收費 ----------------
 
-const KIND_LABEL: Record<PaymentKind, string> = { package: '續約／購買堂數', single: '單堂', deposit: '訂金', other: '其他' }
+const KIND_LABEL: Record<PaymentKind, string> = {
+  package: '續約／購買堂數', addon: '加購', period: '期限制（包月）', single: '單堂', deposit: '訂金', other: '其他',
+}
 export const METHOD_LABEL: Record<Payment['method'], string> = { cash: '現金', transfer: '轉帳', card: '刷卡' }
-export const PAY_KIND_SHORT: Record<PaymentKind, string> = { package: '購買堂數', single: '單堂', deposit: '訂金', other: '其他' }
+export const PAY_KIND_SHORT: Record<PaymentKind, string> = {
+  package: '購買堂數', addon: '加購', period: '包月', single: '單堂', deposit: '訂金', other: '其他',
+}
+
+const PERIOD_MONTHS = [1, 3, 6, 12]
+
+/** 收費紀錄的一行說明：堂數、包月期間、綁定的主約 */
+export function paymentDetail(p: Payment, data: Collections) {
+  const parts: string[] = [PAY_KIND_SHORT[p.kind]]
+  if (p.sessions > 0 && (p.kind === 'package' || p.kind === 'addon')) parts[0] += ` ${p.sessions} 堂`
+  if (p.kind === 'period' && p.validUntil) parts.push(`${p.validFrom ?? p.date} ～ ${p.validUntil}`)
+  else if (p.validUntil) parts.push(`${p.validUntil} 到期`)
+  if (p.kind === 'addon') {
+    const parent = data.payments.find((x) => x.id === p.parentId)
+    parts.push(parent ? `綁 ${parent.date} 的 ${parent.sessions} 堂主約` : '沒有主約')
+  }
+  return parts.join('・')
+}
 
 export function PaymentForm({
   payment, studentId, onClose,
 }: { payment?: Payment; studentId?: string; onClose: () => void }) {
   const { data, settings, save, remove } = useStore()
   const st = data.students.find((s) => s.id === (payment?.studentId ?? studentId))
-  const defaultKind: PaymentKind = st && billingOf(st, settings) === 'single' ? 'single' : 'package'
+  const b = st && billingOf(st, settings)
+  const defaultKind: PaymentKind = b === 'single' ? 'single' : b === 'period' ? 'period' : 'package'
   const [f, setF] = useState<Payment>(
     () =>
       payment ?? {
@@ -259,17 +320,45 @@ export function PaymentForm({
         kind: defaultKind,
         sessions: defaultKind === 'single' ? 1 : 0,
         note: '',
+        ...(defaultKind === 'period' ? { validFrom: today(), validUntil: periodEnd(today(), 1) } : {}),
       },
   )
-  const set = (patch: Partial<Payment>) => setF((x) => ({ ...x, ...patch }))
+  // 到期日使用者手動改過就不再自動帶入
+  const [expiryTouched, setExpiryTouched] = useState(!!payment?.validUntil)
+  const [months, setMonths] = useState(1)
+  const set = (patch: Partial<Payment>) =>
+    setF((x) => {
+      const n = { ...x, ...patch }
+      if (n.kind === 'period') {
+        if (!expiryTouched && ('validFrom' in patch || 'kind' in patch)) n.validUntil = periodEnd(n.validFrom ?? n.date, months)
+      } else if (n.kind === 'package' || n.kind === 'addon') {
+        if (!expiryTouched) n.validUntil = expiryFor(n.date, n.sessions, settings)
+      }
+      return n
+    })
   const active = data.students.filter((s) => !s.archived || s.id === f.studentId).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'))
   const cur = data.students.find((s) => s.id === f.studentId)
   const stats = cur && studentStats(cur, data, settings)
+  // 加購自動綁到這天有效的主約（只看包堂主約，不能綁到自己）
+  const parent = f.kind === 'addon' && f.studentId ? contractOn(f.studentId, f.date, { ...data, payments: data.payments.filter((p) => p.id !== f.id) }, ['package']) : undefined
+  const isNewSessions = f.kind === 'package' || f.kind === 'addon'
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (!f.studentId) return
-    if (await save('payments', f)) onClose()
+    const doc: Payment = {
+      ...f,
+      parentId: f.kind === 'addon' ? parent?.id : undefined,
+      validFrom: f.kind === 'period' ? (f.validFrom ?? f.date) : undefined,
+      sessions: f.kind === 'period' ? 0 : f.sessions,
+      validUntil: f.kind === 'single' || f.kind === 'deposit' || f.kind === 'other' ? undefined : f.validUntil || undefined,
+    }
+    if (!(await save('payments', doc))) return
+    // 新的到期日比學生目前的晚，就同步到學生資料的到期日
+    if (cur && doc.validUntil && (!cur.expiresOn || doc.validUntil > cur.expiresOn)) {
+      if (!(await save('students', { ...cur, expiresOn: doc.validUntil }))) return
+    }
+    onClose()
   }
 
   return (
@@ -281,12 +370,19 @@ export function PaymentForm({
             {active.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </Field>
-        {stats && <p className="muted small">目前剩 {stats.remaining} 堂・已上 {stats.totalAttended} 堂</p>}
+        {stats && cur && (
+          <p className="muted small">
+            {billingOf(cur, settings) === 'period'
+              ? stats.periodUntil ? `包月到 ${stats.periodUntil}` : '還沒有包月紀錄'
+              : `目前剩 ${stats.remaining} 堂`}
+            ・已上 {stats.totalAttended} 堂
+          </p>
+        )}
         <Field label="類型" group>
           <Segmented
             size="sm"
             value={f.kind}
-            onChange={(kind) => set({ kind, sessions: kind === 'single' ? 1 : kind === 'package' ? f.sessions : 0 })}
+            onChange={(kind) => set({ kind, sessions: kind === 'single' ? 1 : kind === 'package' || kind === 'addon' ? f.sessions : 0, validFrom: kind === 'period' ? (f.validFrom ?? f.date) : f.validFrom })}
             options={(Object.keys(KIND_LABEL) as PaymentKind[]).map((k) => [k, KIND_LABEL[k]])}
           />
         </Field>
@@ -299,13 +395,20 @@ export function PaymentForm({
             ))}
           </div>
         )}
+        {f.kind === 'addon' && (
+          <p className={`small ${parent ? 'muted' : 'warn'}`}>
+            {parent ? `會綁到 ${parent.date} 的 ${parent.sessions} 堂主約（${money(parent.amount)}）` : '⚠ 這位學生在這天之前沒有購買堂數的主約，加購會沒有綁定的主約'}
+          </p>
+        )}
         <div className="grid2">
           <Field label="金額">
             <input type="number" min={0} inputMode="numeric" value={f.amount || ''} onChange={(e) => set({ amount: num(e.target.value) })} required />
           </Field>
-          <Field label="增加堂數">
-            <input type="number" min={0} value={f.sessions || ''} onChange={(e) => set({ sessions: num(e.target.value) })} />
-          </Field>
+          {f.kind !== 'period' && (
+            <Field label="增加堂數" hint={isNewSessions && f.sessions > 0 && f.amount > 0 ? `每堂 ${money(f.amount / f.sessions)}` : undefined}>
+              <input type="number" min={0} value={f.sessions || ''} onChange={(e) => set({ sessions: num(e.target.value) })} />
+            </Field>
+          )}
           <Field label="日期">
             <input type="date" value={f.date} onChange={(e) => set({ date: e.target.value })} required />
           </Field>
@@ -314,9 +417,45 @@ export function PaymentForm({
               {Object.entries(METHOD_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </Field>
+          {f.kind === 'period' && (
+            <>
+              <Field label="開始日">
+                <input type="date" value={f.validFrom ?? f.date} onChange={(e) => set({ validFrom: e.target.value })} required />
+              </Field>
+              <Field label="期間">
+                <select
+                  value={months}
+                  onChange={(e) => {
+                    const m = Number(e.target.value)
+                    setMonths(m)
+                    setExpiryTouched(false)
+                    setF((x) => ({ ...x, validUntil: periodEnd(x.validFrom ?? x.date, m) }))
+                  }}
+                >
+                  {PERIOD_MONTHS.map((m) => <option key={m} value={m}>{m} 個月</option>)}
+                </select>
+              </Field>
+            </>
+          )}
+          {(isNewSessions || f.kind === 'period') && (
+            <Field
+              label={f.kind === 'period' ? '到期日' : '到期日（選填）'}
+              hint={f.kind !== 'period' && settings.validityDays > 0 && !expiryTouched ? `依「每堂 ${settings.validityDays} 天」自動算` : undefined}
+            >
+              <input
+                type="date"
+                value={f.validUntil ?? ''}
+                required={f.kind === 'period'}
+                onChange={(e) => { setExpiryTouched(true); setF((x) => ({ ...x, validUntil: e.target.value || undefined })) }}
+              />
+            </Field>
+          )}
         </div>
+        {f.kind === 'period' && cur && billingOf(cur, settings) !== 'period' && (
+          <p className="muted small">這位學生目前是{BILLING_LABEL[billingOf(cur, settings)]}；要改成照期限管理，到學生資料把計費方式改成「期限制（包月）」。</p>
+        )}
         <Field label="備註">
-          <input value={f.note} onChange={(e) => set({ note: e.target.value })} placeholder="例如：第 2 期、加購" />
+          <input value={f.note} onChange={(e) => set({ note: e.target.value })} placeholder="例如：第 2 期" />
         </Field>
         <div className="modal-foot inline">
           <Actions
@@ -333,8 +472,6 @@ export function PaymentForm({
 
 const REPEAT_OPTIONS = [3, 7, 11, 15, 23]
 const MAX_REPEAT = Math.max(...REPEAT_OPTIONS)
-
-const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
 
 export function LessonForm({
   lesson, date, kind = 'lesson', studentId, leadId, onClose,
@@ -373,13 +510,8 @@ export function LessonForm({
 
   // 每週重複時，整個系列的每一天都要檢查撞課
   const dates = !lesson && repeat > 0 ? Array.from({ length: repeat + 1 }, (_, i) => addDays(f.date, i * 7)) : [f.date]
-  const a0 = toMin(f.start)
   const draftIds = new Set(dates.map((_, i) => idAt(i)))
-  const conflicts = data.lessons.filter((l) => {
-    if (draftIds.has(l.id) || l.status === 'cancelled' || !dates.includes(l.date)) return false
-    const c = toMin(l.start), d = c + l.duration
-    return a0 < d && c < a0 + f.duration
-  }).sort((x, y) => (x.date + x.start).localeCompare(y.date + y.start))
+  const { lessons: conflicts, events: eventConflicts } = findConflicts(dates, f.start, f.duration, data, draftIds)
   const whoOf = (c: Lesson) => data.students.find((s) => s.id === c.studentId)?.name ?? data.leads.find((l) => l.id === c.leadId)?.name ?? ''
 
   async function submit(e: FormEvent) {
@@ -499,6 +631,11 @@ export function LessonForm({
             {conflicts.map((c) => `${dates.length > 1 ? fmtMD(c.date) + ' ' : ''}${c.start} ${whoOf(c)}`).join('、')}）
           </p>
         )}
+        {eventConflicts.length > 0 && (
+          <p className="warn small" role="alert">
+            ⚠ 和個人行程撞到：{eventConflicts.map((x) => `${dates.length > 1 ? fmtMD(x.date) + ' ' : ''}${x.start} ${x.title}`).join('、')}（仍可排入）
+          </p>
+        )}
         {confirmDelete ? (
           <div className="sub-box" role="group" aria-label="刪除重複課程">
             <p className="small">這堂是每週重複的課，之後還有 {confirmDelete.length - 1} 堂還沒上。要怎麼刪？</p>
@@ -511,6 +648,97 @@ export function LessonForm({
         ) : (
           <div className="modal-foot inline">
             <Actions onCancel={onClose} onDelete={lesson ? del : undefined} submit={lesson ? '儲存' : '排入課表'} disabled={noVenueYet} />
+          </div>
+        )}
+      </form>
+    </Modal>
+  )
+}
+
+// ---------------- 個人行程 ----------------
+
+export function EventForm({ event, date, onClose }: { event?: PersonalEvent; date?: string; onClose: () => void }) {
+  const { data, saveMany, removeMany } = useStore()
+  const [f, setF] = useState<PersonalEvent>(
+    () => event ?? { id: uid(), title: '', kind: 'training', date: date ?? today(), start: '12:00', duration: 60, note: '' },
+  )
+  const [repeat, setRepeat] = useState(0)
+  const [confirmDelete, setConfirmDelete] = useState<PersonalEvent[] | null>(null)
+  // 跟排課一樣：表單開著時 ID 固定，重試不會重複
+  const [seriesId] = useState(uid)
+  const [seriesIds] = useState(() => Array.from({ length: MAX_REPEAT + 1 }, uid))
+  const idAt = (i: number) => (i === 0 ? f.id : seriesIds[i])
+  const set = (patch: Partial<PersonalEvent>) => setF((x) => ({ ...x, ...patch }))
+  const dates = !event && repeat > 0 ? Array.from({ length: repeat + 1 }, (_, i) => addDays(f.date, i * 7)) : [f.date]
+  const c = findConflicts(dates, f.start, f.duration, data, new Set(dates.map((_, i) => idAt(i))))
+  const whoOf = (l: Lesson) => data.students.find((s) => s.id === l.studentId)?.name ?? data.leads.find((x) => x.id === l.leadId)?.name ?? ''
+  const pre = (d: string) => (dates.length > 1 ? fmtMD(d) + ' ' : '')
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!f.title.trim()) return
+    const base = { ...f, title: f.title.trim() }
+    const ok = event || repeat === 0
+      ? await saveMany('events', [base])
+      : await saveMany('events', dates.map((d, i) => ({ ...base, id: idAt(i), date: d, seriesId })))
+    if (ok) onClose()
+  }
+
+  async function del() {
+    if (!event) return
+    const future = event.seriesId ? data.events.filter((x) => x.seriesId === event.seriesId && x.date >= event.date) : []
+    if (future.length > 1) return setConfirmDelete(future)
+    if (!confirm('刪除這個行程？')) return
+    if (await removeMany('events', [event.id])) onClose()
+  }
+
+  return (
+    <Modal title={event ? '編輯個人行程' : '新增個人行程'} onClose={onClose}>
+      <form onSubmit={submit} className="form">
+        <Segmented label="類型" value={f.kind} onChange={(kind) => set({ kind })} options={[['training', EVENT_KIND_LABEL.training], ['personal', EVENT_KIND_LABEL.personal]]} />
+        <Field label="標題">
+          <input autoFocus value={f.title} onChange={(e) => set({ title: e.target.value })} placeholder={f.kind === 'training' ? '例如：自己練腿' : '例如：看牙醫'} required />
+        </Field>
+        <div className="grid2">
+          <Field label="日期">
+            <input type="date" value={f.date} onChange={(e) => set({ date: e.target.value })} required />
+          </Field>
+          <Field label="開始時間">
+            <input type="time" step={300} value={f.start} onChange={(e) => set({ start: e.target.value })} required />
+          </Field>
+          <Field label="時長（分鐘）">
+            <input type="number" min={5} step={5} value={f.duration} onChange={(e) => set({ duration: num(e.target.value) })} required />
+          </Field>
+          {!event && (
+            <Field label="每週重複">
+              <select value={repeat} onChange={(e) => setRepeat(Number(e.target.value))}>
+                <option value={0}>不重複</option>
+                {REPEAT_OPTIONS.map((n) => <option key={n} value={n}>之後 {n} 週（共 {n + 1} 次）</option>)}
+              </select>
+            </Field>
+          )}
+        </div>
+        <Field label="備註">
+          <input value={f.note} onChange={(e) => set({ note: e.target.value })} />
+        </Field>
+        {(c.lessons.length > 0 || c.events.length > 0) && (
+          <p className="warn small" role="alert">
+            ⚠ 時段有重疊（仍可儲存）：
+            {[...c.lessons.map((l) => `${pre(l.date)}${l.start} ${whoOf(l)} 的課`), ...c.events.map((x) => `${pre(x.date)}${x.start} ${x.title}`)].join('、')}
+          </p>
+        )}
+        {confirmDelete ? (
+          <div className="sub-box" role="group" aria-label="刪除重複行程">
+            <p className="small">這是每週重複的行程，之後還有 {confirmDelete.length - 1} 次。要怎麼刪？</p>
+            <div className="row wrap">
+              <button type="button" className="ghost" autoFocus onClick={() => setConfirmDelete(null)}>取消</button>
+              <button type="button" className="danger ghost" onClick={async () => { if (await removeMany('events', [event!.id])) onClose() }}>只刪這一次</button>
+              <button type="button" className="danger" onClick={async () => { if (await removeMany('events', confirmDelete.map((x) => x.id))) onClose() }}>刪這次及後續 {confirmDelete.length - 1} 次</button>
+            </div>
+          </div>
+        ) : (
+          <div className="modal-foot inline">
+            <Actions onCancel={onClose} onDelete={event ? del : undefined} submit={event ? '儲存' : '加入行程'} />
           </div>
         )}
       </form>

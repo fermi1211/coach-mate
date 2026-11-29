@@ -14,10 +14,13 @@ import (
 
 // 允許的集合。新增功能時在這裡加一個名字即可。
 var collections = map[string]bool{
-	"students": true, // 學生
-	"lessons":  true, // 課程與檢測（課表）
-	"payments": true, // 收費紀錄
-	"leads":    true, // 潛在客群名單
+	"students":     true, // 學生
+	"lessons":      true, // 課程與檢測（課表）
+	"payments":     true, // 收費紀錄
+	"leads":        true, // 潛在客群名單
+	"measurements": true, // InBody 量測紀錄
+	"workouts":     true, // 學生訓練菜單
+	"events":       true, // 個人行程
 }
 
 var errNotFound = errors.New("not found")

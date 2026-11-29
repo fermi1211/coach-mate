@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { STATUS_LABEL, studentStats, weekOf } from '../calc'
-import { LessonForm } from '../forms'
+import { EVENT_KIND_LABEL, STATUS_LABEL, studentStats, weekOf } from '../calc'
+import { EventForm, LessonForm } from '../forms'
 import { useStore } from '../store'
-import type { Lead, Lesson, LessonStatus } from '../types'
+import type { Lead, Lesson, LessonStatus, PersonalEvent } from '../types'
 import { Card, Empty, PageHead, useIntent } from '../ui'
 import { addDays, endTime, fmtMD, parseISO, today, weekdayOf, weekStart, WEEKDAYS } from '../util'
 
@@ -14,6 +14,7 @@ export default function Schedule() {
   const [day, setDay] = useState(t)
   const [editing, setEditing] = useState<Lesson | null>(null)
   const [creating, setCreating] = useState<Lesson['kind'] | null>(null)
+  const [eventForm, setEventForm] = useState<PersonalEvent | 'new' | null>(null)
   useIntent('new', useCallback(() => setCreating('lesson'), []))
   // 每分鐘更新一次現在時間，檢測一結束就會出現成交詢問
   const [now, setNow] = useState(() => new Date())
@@ -34,6 +35,12 @@ export default function Schedule() {
   const days = weekOf(ws)
   const inDay = (d: string) => data.lessons.filter((l) => l.date === d).sort((a, b) => a.start.localeCompare(b.start))
   const list = inDay(day)
+  const eventsIn = (d: string) => data.events.filter((e) => e.date === d)
+  // 課與個人行程依開始時間排在一起
+  const items = [
+    ...list.map((l) => ({ type: 'lesson' as const, start: l.start, l })),
+    ...eventsIn(day).map((e) => ({ type: 'event' as const, start: e.start, e })),
+  ].sort((a, b) => a.start.localeCompare(b.start))
 
   // 已上完但還沒回報結果的檢測（還沒開始或進行中的不問）
   const unresolved = data.lessons
@@ -56,6 +63,7 @@ export default function Schedule() {
         sub={`${ws} ～ ${addDays(ws, 6)}`}
         actions={
           <>
+            <button type="button" onClick={() => setEventForm('new')}>個人行程</button>
             <button type="button" onClick={() => setCreating('assessment')}>排檢測</button>
             <button type="button" className="primary" onClick={() => setCreating('lesson')}>＋ 排課</button>
           </>
@@ -84,24 +92,44 @@ export default function Schedule() {
       <div className="week">
         {days.map((d, i) => {
           const n = inDay(d).filter((l) => l.status !== 'cancelled').length
+          const ne = eventsIn(d).length
           return (
             <button key={d} type="button" className={`week-day ${d === day ? 'on' : ''} ${d === t ? 'today' : ''}`} onClick={() => setDay(d)}>
               <span className="wd">{WEEKDAYS[i]}</span>
               <span className="dd">{Number(d.slice(8))}</span>
-              <span className="dots">{Array.from({ length: Math.min(n, 4) }, (_, k) => <i key={k} />)}</span>
+              <span className="dots">
+                {Array.from({ length: Math.min(n, 4) }, (_, k) => <i key={k} />)}
+                {ne > 0 && <i className="ev" />}
+              </span>
             </button>
           )
         })}
       </div>
 
       <Card title={`${day}　週${weekdayOf(day)}`} extra={<span className="muted">{list.filter((l) => l.status !== 'cancelled').length} 堂</span>}>
-        {list.length === 0 ? (
+        {items.length === 0 ? (
           <Empty>
             {fmtMD(day)} 沒有課。<a onClick={() => setCreating('lesson')}>排一堂</a>
           </Empty>
         ) : (
           <ul className="list">
-            {list.map((l) => {
+            {items.map((it) => {
+              if (it.type === 'event') {
+                const e = it.e
+                return (
+                  <li key={e.id} className="lesson event">
+                    <div className="lesson-top">
+                      <div className="grow">
+                        <strong>{e.title}</strong> <span className="badge ev">{EVENT_KIND_LABEL[e.kind]}</span>
+                        {e.seriesId && <span className="muted small"> ↻ 每週</span>}
+                        <div className="muted small">{e.start}–{endTime(e.start, e.duration)}{e.note ? `　${e.note}` : ''}</div>
+                      </div>
+                      <button type="button" className="sm" onClick={() => setEventForm(e)}>編輯</button>
+                    </div>
+                  </li>
+                )
+              }
+              const l = it.l
               const st = data.students.find((s) => s.id === l.studentId)
               const stats = st && studentStats(st, data, settings)
               const venue = settings.venues.find((v) => v.id === l.venueId)
@@ -110,6 +138,7 @@ export default function Schedule() {
                   <div className="lesson-top">
                     <div className="grow">
                       <strong>{nameOf(l)}</strong>{' '}
+                      {st?.substitute && <span className="badge muted">代課</span>}{' '}
                       <span className={`badge s-${l.status}`}>{l.kind === 'assessment' ? '檢測' : STATUS_LABEL[l.status]}</span>
                       {l.seriesId && <span className="muted small"> ↻ 每週</span>}
                       <div className="muted small">
@@ -131,10 +160,11 @@ export default function Schedule() {
             })}
           </ul>
         )}
-        <p className="muted small">已出席、遲到、扣課會扣一堂；缺席和取消不扣。檢測不扣堂數。</p>
+        <p className="muted small">已出席、遲到、扣課會扣一堂；缺席和取消不扣。檢測不扣堂數。個人行程不扣堂也不計薪，撞到課只會提醒。</p>
       </Card>
 
       {editing && <LessonForm lesson={editing} onClose={() => setEditing(null)} />}
+      {eventForm && <EventForm event={eventForm === 'new' ? undefined : eventForm} date={day >= t ? day : t} onClose={() => setEventForm(null)} />}
       {creating && <LessonForm kind={creating} date={day >= t ? day : t} onClose={() => setCreating(null)} />}
     </>
   )

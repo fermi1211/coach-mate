@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
-import { conversion, distribution, LEAD_SOURCES, LEAD_STATUS_LABEL, ranking, studentStats, yearly, type RankKind } from '../calc'
+import { conversion, distribution, LEAD_SOURCES, LEAD_STATUS_LABEL, ranking, SALES_KINDS, studentStats, yearly, type RankKind } from '../calc'
+import MonthReview from './MonthReview'
 import { LeadForm, StudentForm } from '../forms'
 import { useStore } from '../store'
 import type { Lead, Student } from '../types'
@@ -7,11 +8,11 @@ import type { Lead, Student } from '../types'
 import { Bar, Card, Empty, PageHead, Segmented, Stat, useIntent } from '../ui'
 import { money, PERIOD_LABELS, periodRange, pct, sum, today, uid, type Period } from '../util'
 
-type Tab = 'sales' | 'conversion' | 'leads' | 'demo' | 'rank' | 'year' | 'kpi'
+type Tab = 'review' | 'sales' | 'conversion' | 'leads' | 'demo' | 'rank' | 'year' | 'kpi'
 
 export default function Analytics() {
   const { data } = useStore()
-  const [tab, setTab] = useState<Tab>('sales')
+  const [tab, setTab] = useState<Tab>('review')
   const [leadForm, setLeadForm] = useState<Lead | 'new' | null>(null)
   useIntent('newLead', useCallback(() => { setTab('leads'); setLeadForm('new') }, []))
 
@@ -26,9 +27,10 @@ export default function Analytics() {
         <Segmented
           value={tab}
           onChange={setTab}
-          options={[['sales', '銷售'], ['conversion', '成交率'], ['leads', '名單'], ['demo', '客群'], ['rank', '排行榜'], ['year', '年度'], ['kpi', '指標']]}
+          options={[['review', '月回顧'], ['sales', '銷售'], ['conversion', '成交率'], ['leads', '名單'], ['demo', '客群'], ['rank', '排行榜'], ['year', '年度'], ['kpi', '指標']]}
         />
       </div>
+      {tab === 'review' && <MonthReview />}
       {tab === 'sales' && <Sales />}
       {tab === 'conversion' && <Conversion />}
       {tab === 'leads' && <Leads onEdit={setLeadForm} />}
@@ -49,7 +51,7 @@ function Sales() {
   const { data } = useStore()
   const [period, setPeriod] = useState<Period>('month')
   const [from, to] = periodRange(period)
-  const pays = data.payments.filter((p) => p.kind === 'package' && p.date >= from && p.date <= to)
+  const pays = data.payments.filter((p) => SALES_KINDS.includes(p.kind) && p.date >= from && p.date <= to)
   const amount = sum(pays, (p) => p.amount)
   const sessions = sum(pays, (p) => p.sessions)
   const buyers = new Map<string, { amount: number; sessions: number }>()
@@ -62,7 +64,7 @@ function Sales() {
     <Card title="銷售" extra={<PeriodPicker value={period} onChange={setPeriod} />}>
       <p className="muted small">{period === 'all' ? '所有時間' : `${from} ～ ${to}`}</p>
       <div className="stats inner">
-        <Stat value={money(amount)} label="銷售金額" accent sub={`${pays.length} 筆合約・${buyers.size} 位客人`} />
+        <Stat value={money(amount)} label="銷售金額" accent sub={`${pays.length} 筆（含加購、包月）・${buyers.size} 位客人`} />
         <Stat value={`${sessions} 堂`} label="總共賣出" />
         <Stat value={sessions ? money(amount / sessions) : '—'} label="每堂均價" />
         <Stat value={pays.length ? money(amount / pays.length) : '—'} label="每筆均額" />
