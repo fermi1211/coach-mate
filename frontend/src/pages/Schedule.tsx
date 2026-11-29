@@ -1,10 +1,10 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { STATUS_LABEL, studentStats, weekOf } from '../calc'
 import { LessonForm } from '../forms'
 import { useStore } from '../store'
 import type { Lead, Lesson, LessonStatus } from '../types'
 import { Card, Empty, PageHead, useIntent } from '../ui'
-import { addDays, endTime, fmtMD, today, weekdayOf, weekStart, WEEKDAYS } from '../util'
+import { addDays, endTime, fmtMD, pad, today, weekdayOf, weekStart, WEEKDAYS } from '../util'
 
 const STATUSES: LessonStatus[] = ['scheduled', 'attended', 'late', 'absent', 'deduct', 'cancelled']
 
@@ -15,15 +15,31 @@ export default function Schedule() {
   const [editing, setEditing] = useState<Lesson | null>(null)
   const [creating, setCreating] = useState<Lesson['kind'] | null>(null)
   useIntent('new', useCallback(() => setCreating('lesson'), []))
+  // 每分鐘更新一次現在時間，檢測一結束就會出現成交詢問
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 60_000)
+    return () => window.clearInterval(id)
+  }, [])
+  const nowHM = `${pad(now.getHours())}:${pad(now.getMinutes())}`
+  /** 已標記出席，或課程結束時間已經過了 */
+  const finished = (l: Lesson) => {
+    if (l.status === 'attended' || l.status === 'late') return true
+    if (l.status !== 'scheduled' && l.status !== 'absent') return false
+    if (l.date < t) return true
+    if (l.date > t) return false
+    const end = Number(l.start.slice(0, 2)) * 60 + Number(l.start.slice(3)) + l.duration
+    return end >= 24 * 60 ? false : endTime(l.start, l.duration) <= nowHM
+  }
 
   const ws = weekStart(day)
   const days = weekOf(ws)
   const inDay = (d: string) => data.lessons.filter((l) => l.date === d).sort((a, b) => a.start.localeCompare(b.start))
   const list = inDay(day)
 
-  // 已上完但還沒回報結果的檢測
+  // 已上完但還沒回報結果的檢測（還沒開始或進行中的不問）
   const unresolved = data.lessons
-    .filter((l) => l.kind === 'assessment' && l.date <= t && l.status !== 'cancelled')
+    .filter((l) => l.kind === 'assessment' && finished(l))
     .map((l) => ({ l, lead: data.leads.find((x) => x.id === l.leadId) }))
     .filter((x): x is { l: Lesson; lead: Lead } => !!x.lead && !x.lead.assessmentResult && x.lead.status !== 'converted' && x.lead.status !== 'declined')
 

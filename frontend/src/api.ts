@@ -24,6 +24,11 @@ const serverApi = {
     req<T>('PUT', `/${col}/${encodeURIComponent(doc.id)}`, doc),
   remove: (col: CollectionName, id: string) => req<void>('DELETE', `/${col}/${encodeURIComponent(id)}`),
   saveSettings: (s: Settings) => req<Settings>('PUT', '/settings', s),
+  /** 只寫入有變動的欄位；後端沒有欄位層級 API，先讀最新設定再合併 */
+  patchSettings: async (patch: Partial<Settings>, base: Settings) => {
+    const latest = (await req<Snapshot>('GET', '/data')).settings
+    return req<Settings>('PUT', '/settings', { ...base, ...(latest ?? {}), ...patch })
+  },
   importAll: (snap: Snapshot) => req<void>('POST', '/import', snap),
   clearAll: () => req<void>('DELETE', '/data'),
 }
@@ -84,6 +89,13 @@ const localApi: typeof serverApi = {
     writeSnap(snap)
     return s
   },
+  // 先讀這台瀏覽器裡最新的設定再合併，避免另一個分頁剛存的欄位被舊畫面蓋掉
+  patchSettings: async (patch, base) => {
+    const snap = readSnap()
+    snap.settings = { ...base, ...(snap.settings ?? {}), ...patch }
+    writeSnap(snap)
+    return snap.settings
+  },
   importAll: async (snap) => {
     const next = emptySnap()
     next.settings = snap.settings ?? null
@@ -97,3 +109,6 @@ const localApi: typeof serverApi = {
 export const LOCAL_ONLY = import.meta.env.VITE_STORAGE === 'local'
 
 export const api = LOCAL_ONLY ? localApi : serverApi
+
+/** 靜態版用的 localStorage key，給分頁同步監聽用 */
+export const LOCAL_KEY = KEY

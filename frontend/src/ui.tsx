@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 export type Page = 'overview' | 'students' | 'schedule' | 'billing' | 'analytics' | 'settings'
 
@@ -20,40 +21,98 @@ export function useIntent(name: string, run: () => void) {
   }, [intent, name, run, clearIntent])
 }
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/** 目前開著的對話框數量；有開著的就讓背景（#root）不可互動 */
+let openModals = 0
+
 export function Modal({
   title, onClose, children, footer, wide,
 }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+  const box = useRef<HTMLDivElement>(null)
+  const titleId = useId()
+  const closeRef = useRef(onClose)
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    document.body.classList.add('no-scroll')
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      document.body.classList.remove('no-scroll')
-    }
+    closeRef.current = onClose
   }, [onClose])
-  return (
+
+  // 開啟：記住觸發元素、背景設為 inert、焦點移進對話框；關閉：還原焦點
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null
+    const root = document.getElementById('root')
+    openModals++
+    root?.setAttribute('inert', '')
+    document.body.classList.add('no-scroll')
+    const el = box.current
+    if (el && !el.contains(document.activeElement)) {
+      const first = el.querySelector<HTMLElement>('[autofocus]') ?? el.querySelector('.modal-body')?.querySelector<HTMLElement>(FOCUSABLE) ?? el
+      first.focus()
+    }
+    return () => {
+      openModals--
+      if (openModals === 0) {
+        root?.removeAttribute('inert')
+        document.body.classList.remove('no-scroll')
+      }
+      if (opener && opener.isConnected) opener.focus()
+    }
+  }, [])
+
+  // Escape 關閉、Tab 在對話框內循環
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        closeRef.current()
+        return
+      }
+      if (e.key !== 'Tab' || !box.current) return
+      const items = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.offsetParent !== null || x === document.activeElement)
+      if (!items.length) {
+        e.preventDefault()
+        return
+      }
+      const first = items[0], last = items[items.length - 1]
+      const cur = document.activeElement
+      if (!box.current.contains(cur)) {
+        e.preventDefault()
+        first.focus()
+      } else if (e.shiftKey && (cur === first || cur === box.current)) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && cur === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={box} tabIndex={-1} className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="modal-head">
-          <h3>{title}</h3>
+          <h3 id={titleId}>{title}</h3>
           <button type="button" className="ghost sm" onClick={onClose} aria-label="關閉">✕</button>
         </div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
+// 每個按鈕保留自己的可見文字當名稱，群組名稱由外層 Field（group）或 label 提供
 export function Segmented<T extends string>({
-  value, options, onChange, size,
-}: { value: T; options: [T, ReactNode][]; onChange: (v: T) => void; size?: 'sm' }) {
+  value, options, onChange, size, label,
+}: { value: T; options: [T, ReactNode][]; onChange: (v: T) => void; size?: 'sm'; label?: string }) {
   return (
-    <div className={`seg ${size ?? ''}`} role="tablist">
-      {options.map(([v, label]) => (
-        <button key={v} type="button" role="tab" aria-selected={v === value} className={v === value ? 'on' : ''} onClick={() => onChange(v)}>
-          {label}
+    <div className={`seg ${size ?? ''}`} role="group" aria-label={label}>
+      {options.map(([v, text]) => (
+        <button key={v} type="button" aria-pressed={v === value} className={v === value ? 'on' : ''} onClick={() => onChange(v)}>
+          {text}
         </button>
       ))}
     </div>
@@ -84,7 +143,21 @@ export function Card({ title, extra, children, className }: { title?: ReactNode;
   )
 }
 
-export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
+/**
+ * 單一輸入元件用 <label> 包起來；裡面是一組按鈕時傳 group，
+ * 改用 role="group" + aria-labelledby，避免標籤文字蓋掉第一個按鈕的名稱。
+ */
+export function Field({ label, children, hint, group }: { label: string; children: ReactNode; hint?: ReactNode; group?: boolean }) {
+  const id = useId()
+  if (group) {
+    return (
+      <div className="field" role="group" aria-labelledby={id}>
+        <span className="field-label" id={id}>{label}</span>
+        {children}
+        {hint && <span className="field-hint">{hint}</span>}
+      </div>
+    )
+  }
   return (
     <label className="field">
       <span className="field-label">{label}</span>

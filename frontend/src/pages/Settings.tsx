@@ -5,6 +5,7 @@ import { useStore } from '../store'
 import type { CustomField, Settings, Snapshot } from '../types'
 import { Card, Field, PageHead, Segmented, TagChip, num } from '../ui'
 import { money, today, uid } from '../util'
+import { parseSnapshot } from '../validate'
 
 const COLORS = ['#e5484d', '#f5a524', '#30a46c', '#0091ff', '#8e4ec6', '#d6409f', '#12a594', '#6e6e6e']
 
@@ -408,10 +409,18 @@ function DataCard() {
   const [paste, setPaste] = useState<string | null>(null)
 
   const doImport = async (text: string) => {
+    // 確認之前先完整驗證，任何一項不合格都不會動到目前的資料
+    let snap: Snapshot
     try {
-      const snap = JSON.parse(text) as Snapshot
-      if (!snap.data) throw new Error('格式不對')
-      if (!confirm('匯入會取代目前所有資料，確定？')) return
+      snap = parseSnapshot(JSON.parse(text))
+    } catch (e) {
+      const reason = e instanceof SyntaxError ? '不是有效的 JSON 文字' : (e as Error).message
+      alert(`匯入失敗：${reason}\n目前的資料沒有變動。`)
+      return
+    }
+    const c = snap.data
+    if (!confirm(`備份內含 ${c.students?.length ?? 0} 位學生、${c.lessons?.length ?? 0} 堂課、${c.payments?.length ?? 0} 筆收費、${c.leads?.length ?? 0} 筆名單。\n匯入會取代目前所有資料，確定？`)) return
+    try {
       await replaceAll(snap)
       toast('已匯入備份')
       setPaste(null)

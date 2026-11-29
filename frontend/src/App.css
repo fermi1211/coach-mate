@@ -102,7 +102,8 @@ input[type="checkbox"] { width: auto; min-height: 0; }
 .stats.inner { margin-bottom: 8px; }
 .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; box-shadow: var(--shadow); min-width: 0; }
 .stats.inner .stat { background: var(--surface-2); box-shadow: none; border-color: transparent; }
-.stat-value { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+/* 金額不要從數字中間斷行：只在空白處換行，太窄時縮小字級 */
+.stat-value { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: normal; word-break: keep-all; }
 .stat-value small { font-size: 14px; font-weight: 500; margin-left: 2px; color: var(--muted); }
 .stat.accent .stat-value { color: var(--warn); }
 .stat-label { font-size: 13px; margin-top: 2px; }
@@ -110,6 +111,10 @@ input[type="checkbox"] { width: auto; min-height: 0; }
 @media (max-width: 767px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .stat-value { font-size: 20px; }
+}
+@media (max-width: 360px) {
+  .stat { padding: 12px 10px; }
+  .stat-value { font-size: clamp(15px, 5vw, 18px); letter-spacing: -0.01em; }
 }
 
 /* ---------- 分段選擇 ---------- */
@@ -221,6 +226,7 @@ input[type="checkbox"] { width: auto; min-height: 0; }
 .field-hint { font-size: 12px; color: var(--muted); }
 .sub-box { background: var(--surface-2); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .sub-box .chips-row { margin-bottom: 0; }
+.banner.warn-box { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border-color: var(--warn); }
 .check { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 
 /* ---------- 設定 ---------- */
