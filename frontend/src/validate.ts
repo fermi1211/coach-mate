@@ -64,12 +64,24 @@ const SALARY_LISTS: Record<string, Record<string, Check>> = {
   salesTiers: { min: numb, kind: oneOf('rate', 'fixed'), value: numb },
 }
 
+/** 錯誤訊息與提示用的中文欄位名稱 */
+const FIELD_LABEL: Record<string, string> = {
+  id: '識別碼', name: '姓名', phone: '電話', pricePerLesson: '每堂費用', billing: '計費方式', owner: '學生歸屬',
+  tags: '標籤', fields: '自訂欄位', legacyFields: '待確認舊欄位', expiresOn: '到期日', note: '備註', archived: '封存狀態',
+  priorLessons: '之前已上堂數', createdAt: '建立日期', kind: '類型', studentId: '學生', leadId: '名單', date: '日期',
+  start: '開始時間', duration: '時長', venueId: '地點', status: '狀態', seriesId: '重複系列', amount: '金額',
+  method: '付款方式', sessions: '堂數', source: '來源', assessmentResult: '檢測結果', mode: '計薪方式',
+  baseRate: '鐘點抽成', salesRate: '簽約抽成', baseSalary: '底薪', baseMode: '底薪方式', baseThreshold: '堂數門檻',
+  lessonTiers: '鐘點級距', salesTiers: '業績級距', min: '門檻', rate: '抽成', value: '數值',
+}
+export const fieldLabel = (k: string) => (FIELD_LABEL[k] ? `${FIELD_LABEL[k]}（${k}）` : k)
+
 export class ImportError extends Error {}
 
 function checkRecord(rec: unknown, rules: Record<string, Check>, where: string) {
   if (!isObj(rec)) throw new ImportError(`${where}不是物件`)
   for (const [k, ok] of Object.entries(rules)) {
-    if (!ok(rec[k])) throw new ImportError(`${where}的「${k}」欄位缺少或格式不對`)
+    if (!ok(rec[k])) throw new ImportError(`${where}的「${fieldLabel(k)}」欄位缺少或格式不對`)
   }
 }
 
@@ -89,11 +101,11 @@ function checkSettings(s: unknown) {
     const sal = s.salary
     if (!isObj(sal)) throw new ImportError('設定的「salary」必須是物件')
     for (const [k, ok] of Object.entries(SALARY_RULES)) {
-      if (!ok(sal[k])) throw new ImportError(`薪資規則的「${k}」欄位缺少或格式不對`)
+      if (!ok(sal[k])) throw new ImportError(`薪資規則的「${fieldLabel(k)}」欄位缺少或格式不對`)
     }
     for (const [k, rules] of Object.entries(SALARY_LISTS)) {
       const list = sal[k]
-      if (!Array.isArray(list)) throw new ImportError(`薪資規則的「${k}」欄位缺少或必須是陣列`)
+      if (!Array.isArray(list)) throw new ImportError(`薪資規則的「${fieldLabel(k)}」欄位缺少或必須是陣列`)
       list.forEach((x, i) => checkRecord(x, rules, `薪資規則「${k}」第 ${i + 1} 筆`))
     }
   }
@@ -144,4 +156,52 @@ export function normalizeSettings(raw: unknown, defaults: Settings): Settings {
   }
   out.salary = sal
   return out as Settings
+}
+
+// ---------------- 載入既存資料時的逐筆檢查 ----------------
+// 舊版曾接受不完整的匯入，這些紀錄已經在使用者的儲存裡。
+// 載入時逐筆檢查：完整的照用；只缺選填類欄位的補上安全預設值；
+// 缺少識別或關鍵資料（例如學生沒有姓名、課程沒有日期）的先隔離，不讓單一紀錄弄壞整個頁面。
+
+/** 缺少時可以安全補上的預設值；不在這裡的欄位（id、姓名、日期等）缺了就無法補 */
+const FILL: Record<keyof Collections, (today: string) => Obj> = {
+  students: (today) => ({ phone: '', pricePerLesson: 0, owner: 'self', tags: [], fields: {}, note: '', archived: false, createdAt: today }),
+  lessons: () => ({ kind: 'lesson', status: 'scheduled', note: '' }),
+  // 補 0 堂與「其他」類型：不會憑空增加學生的堂數
+  payments: () => ({ method: 'transfer', kind: 'other', sessions: 0, note: '' }),
+  leads: (today) => ({ phone: '', source: '其他', status: 'new', note: '', createdAt: today }),
+}
+
+export type RepairedRecord = { col: keyof Collections; doc: { id: string }; filled: string[] }
+export type BrokenRecord = { col: keyof Collections; raw: unknown; reason: string }
+export type Triage = { data: Collections; repaired: RepairedRecord[]; broken: BrokenRecord[] }
+
+export function triageCollections(input: Partial<Record<keyof Collections, unknown>>, today: string): Triage {
+  const out: Triage = { data: { students: [], lessons: [], payments: [], leads: [] }, repaired: [], broken: [] }
+  for (const col of Object.keys(RULES) as (keyof Collections)[]) {
+    const list = input[col]
+    if (!Array.isArray(list)) continue
+    list.forEach((raw, i) => {
+      const where = `${LABEL[col]}第 ${i + 1} 筆`
+      if (passes(raw, RULES[col])) {
+        ;(out.data[col] as unknown[]).push(raw)
+        return
+      }
+      if (!isObj(raw)) {
+        out.broken.push({ col, raw, reason: `${where}不是物件` })
+        return
+      }
+      // 只補「缺少」的欄位；值存在但格式不對的不動，避免蓋掉使用者的資料
+      const defaults = FILL[col](today)
+      const filled = Object.keys(defaults).filter((k) => raw[k] === undefined || raw[k] === null)
+      const doc = { ...raw, ...Object.fromEntries(filled.map((k) => [k, defaults[k]])) }
+      const bad = Object.entries(RULES[col]).find(([k, ok]) => !ok(doc[k]))
+      if (bad) out.broken.push({ col, raw, reason: `${where}的「${fieldLabel(bad[0])}」欄位缺少或格式不對，無法自動補齊` })
+      else {
+        ;(out.data[col] as unknown[]).push(doc)
+        out.repaired.push({ col, doc: doc as { id: string }, filled })
+      }
+    })
+  }
+  return out
 }

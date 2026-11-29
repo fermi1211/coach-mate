@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api, LOCAL_KEY, LOCAL_ONLY } from './api'
 import { DEFAULT_FIELD_IDS, flagAmbiguousFields, recoverOrphanFields } from './legacy'
 import type { CollectionName, Collections, Settings, Snapshot } from './types'
-import { normalizeSettings, parseSnapshot } from './validate'
+import { today } from './util'
+import { normalizeSettings, parseSnapshot, triageCollections, type BrokenRecord, type RepairedRecord } from './validate'
 
 // 內建欄位與方案用固定 ID（見 legacy.ts）：設定還沒存過時，每次載入產生的預設值也能對上學生已填的資料
 
@@ -43,6 +44,8 @@ const emptyData = (): Collections => ({ students: [], lessons: [], payments: [],
 
 type Doc<C extends CollectionName> = Collections[C][number]
 
+export type DataIssues = { repaired: RepairedRecord[]; broken: BrokenRecord[] }
+
 type Store = {
   data: Collections
   settings: Settings
@@ -54,6 +57,12 @@ type Store = {
   remove: (col: CollectionName, id: string) => Promise<boolean>
   removeMany: (col: CollectionName, ids: string[]) => Promise<boolean>
   updateSettings: (patch: Partial<Settings>) => Promise<boolean>
+  /** 載入時發現的舊版不完整資料 */
+  issues: DataIssues
+  /** 把自動補齊的紀錄寫回儲存 */
+  acceptRepairs: () => Promise<boolean>
+  /** 從儲存移除被隔離的原始紀錄 */
+  dropBroken: () => Promise<boolean>
   replaceAll: (snap: Snapshot) => Promise<void>
   clearAll: () => Promise<void>
   snapshot: () => Snapshot
@@ -70,6 +79,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState('')
   const [toastMsg, setToastMsg] = useState('')
   const settingsRef = useRef(settings)
+  const [issues, setIssues] = useState<DataIssues>({ repaired: [], broken: [] })
 
   const toast = useCallback((msg: string) => {
     setToastMsg(msg)
@@ -79,18 +89,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const load = useCallback(async () => {
     try {
       const snap = await api.loadAll()
-      const loaded = { ...emptyData(), ...snap.data } as Collections
+      // 逐筆檢查既存紀錄：只缺選填欄位的在記憶體裡補齊，缺關鍵資料的先隔離（儲存裡的原始內容不動）
+      const triage = triageCollections(snap.data ?? {}, today())
+      const loaded = triage.data
       // 逐欄修補設定：舊版可能寫入過不完整的設定，不能讓頁面因此白畫面
       const merged = normalizeSettings(snap.settings, defaultSettings())
       try {
         if (!snap.settings) {
           // 第一次使用：立刻把預設設定存起來，之後欄位定義就固定了
-          loaded.students = recoverOrphanFields(loaded.students)
-          await api.putMany('students', loaded.students)
+          const recovered = recoverOrphanFields(loaded.students)
+          const changed = recovered.filter((x, i) => x !== loaded.students[i])
+          loaded.students = recovered
+          await api.putMany('students', changed)
           await api.saveSettings(merged)
         }
         // 無法判斷歸屬的舊欄位值，標記出來讓使用者在學生編輯畫面確認
-        const flagged = flagAmbiguousFields(loaded.students, merged.customFields.map((f) => f.id))
+        const flagged = flagAmbiguousFields(loaded.students, merged.customFields)
         if (flagged.length) {
           await api.putMany('students', flagged)
           const byId = new Map(flagged.map((x) => [x.id, x]))
@@ -100,6 +114,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         /* 存不進去（例如無痕模式）就先用記憶體裡的值 */
       }
       setData(loaded)
+      setIssues({ repaired: triage.repaired, broken: triage.broken })
       settingsRef.current = merged
       setSettings(merged)
       setError('')
@@ -192,6 +207,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [load],
   )
 
+  const acceptRepairs = useCallback(async () => {
+    const cols = [...new Set(issues.repaired.map((r) => r.col))]
+    const ok = await guard(Promise.all(cols.map((c) => api.putMany(c, issues.repaired.filter((r) => r.col === c).map((r) => r.doc)))))
+    if (ok) setIssues((x) => ({ ...x, repaired: [] }))
+    return ok
+  }, [issues, guard])
+
+  const dropBroken = useCallback(async () => {
+    const cols = [...new Set(issues.broken.map((r) => r.col))]
+    const ok = await guard(Promise.all(cols.map((c) => api.removeRaw(c, issues.broken.filter((r) => r.col === c).map((r) => r.raw)))))
+    if (ok) setIssues((x) => ({ ...x, broken: [] }))
+    return ok
+  }, [issues, guard])
+
   const clearAll = useCallback(async () => {
     await api.clearAll()
     await api.saveSettings(defaultSettings())
@@ -203,9 +232,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       data, settings, loading, error, save, saveMany, remove, removeMany,
-      updateSettings, replaceAll, clearAll, snapshot, toast, toastMsg,
+      updateSettings, issues, acceptRepairs, dropBroken, replaceAll, clearAll, snapshot, toast, toastMsg,
     }),
-    [data, settings, loading, error, save, saveMany, remove, removeMany, updateSettings, replaceAll, clearAll, snapshot, toast, toastMsg],
+    [data, settings, loading, error, save, saveMany, remove, removeMany, updateSettings, issues, acceptRepairs, dropBroken, replaceAll, clearAll, snapshot, toast, toastMsg],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

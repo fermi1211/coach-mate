@@ -1,6 +1,6 @@
 // 共用表單：學生、排課、收費、續約、名單
 import { useState, type FormEvent } from 'react'
-import { resolveLegacyField } from './legacy'
+import { fitsField, resolveLegacyField } from './legacy'
 import { billingOf, LEAD_SOURCES, LEAD_STATUS_LABEL, STATUS_LABEL, studentStats } from './calc'
 import { useStore } from './store'
 import type { Lead, Lesson, LessonStatus, Payment, PaymentKind, Student } from './types'
@@ -17,6 +17,8 @@ const Actions = ({ onCancel, onDelete, submit = '儲存', disabled }: { onCancel
 )
 
 // ---------------- 學生 ----------------
+
+const FIELD_TYPE_HINT = { text: '文字', number: '需要數字', date: '需要日期', select: '不是可選的選項' } as const
 
 export function StudentForm({
   student, initial: draft, onSaved, onClose,
@@ -193,12 +195,21 @@ export function StudentForm({
                     value=""
                     onChange={(e) => {
                       if (!e.target.value) return
-                      const r = resolveLegacyField(f, key, e.target.value === '__drop' ? null : e.target.value)
-                      set({ fields: r.fields, legacyFields: r.legacyFields })
+                      const target = e.target.value === '__drop' ? null : settings.customFields.find((cf) => cf.id === e.target.value)
+                      if (target === undefined) return
+                      const r = resolveLegacyField(f, key, target)
+                      if (r) set({ fields: r.fields, legacyFields: r.legacyFields })
                     }}
                   >
                     <option value="">選擇欄位…</option>
-                    {settings.customFields.map((cf) => <option key={cf.id} value={cf.id}>放到「{cf.name}」</option>)}
+                    {settings.customFields.map((cf) => {
+                      const ok = fitsField(cf, v)
+                      return (
+                        <option key={cf.id} value={cf.id} disabled={!ok}>
+                          放到「{cf.name}」{ok ? '' : `（格式不符：${FIELD_TYPE_HINT[cf.type]}）`}
+                        </option>
+                      )
+                    })}
                     <option value="__drop">捨棄這筆舊資料</option>
                   </select>
                 </label>
