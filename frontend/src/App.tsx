@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import './App.css'
 import DataIssuesBanner from './DataIssuesBanner'
 import Analytics from './pages/Analytics'
@@ -7,25 +7,39 @@ import Overview from './pages/Overview'
 import Schedule from './pages/Schedule'
 import SettingsPage from './pages/Settings'
 import Students from './pages/Students'
+import { LOCAL_ONLY } from './api'
+import { LeadForm, LessonForm, PaymentForm, StudentForm } from './forms'
 import { useStore } from './store'
-import { NavCtx, type Page } from './ui'
+import { Icon, Modal, NavCtx, type IconName, type Page } from './ui'
 
-const PAGES: { id: Page; label: string; icon: ReactNode }[] = [
-  { id: 'overview', label: '總覽', icon: <Icon d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /> },
-  { id: 'students', label: '學生', icon: <Icon d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 3.5a4 4 0 0 1 0 7.5M22 21v-1a6 6 0 0 0-4-5.6" /> },
-  { id: 'schedule', label: '課表', icon: <Icon d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" /> },
-  { id: 'billing', label: '收費', icon: <Icon d="M3 6h18v12H3zM3 10h18M7 15h3" /> },
-  { id: 'analytics', label: '分析', icon: <Icon d="M4 20V4M4 20h16M8 16l4-5 3 3 5-6" /> },
-  { id: 'settings', label: '設定', icon: <Icon d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /> },
+const PAGES: { id: Page; label: string }[] = [
+  { id: 'overview', label: '總覽' },
+  { id: 'students', label: '學生' },
+  { id: 'schedule', label: '課表' },
+  { id: 'billing', label: '收費' },
+  { id: 'analytics', label: '分析' },
+  { id: 'settings', label: '設定' },
 ]
 
-function Icon({ d }: { d: string }) {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={d} />
-    </svg>
-  )
+type QuickForm = 'quick' | 'student' | 'lesson' | 'assessment' | 'payment' | 'lead'
+
+/** 手機頂部右側按鈕：各頁的主要新增動作 */
+const TOP_ACTION: Record<Page, { label: string; form: QuickForm; icon: IconName }> = {
+  overview: { label: '排課', form: 'lesson', icon: 'schedule' },
+  students: { label: '新增學生', form: 'student', icon: 'students' },
+  schedule: { label: '排課', form: 'lesson', icon: 'schedule' },
+  billing: { label: '新增收費', form: 'payment', icon: 'billing' },
+  analytics: { label: '新增名單', form: 'lead', icon: 'analytics' },
+  settings: { label: '快速新增', form: 'quick', icon: 'plus' },
 }
+
+const QUICK_ITEMS: [Exclude<QuickForm, 'quick'>, string][] = [
+  ['student', '新增學生'],
+  ['lesson', '排課'],
+  ['assessment', '排檢測'],
+  ['payment', '新增收費'],
+  ['lead', '新增名單'],
+]
 
 const pageFromHash = (): Page => {
   const h = location.hash.replace('#/', '') as Page
@@ -68,39 +82,77 @@ export default function App() {
     settings: <SettingsPage />,
   }[page]
 
+  const [quick, setQuick] = useState<QuickForm | null>(null)
+  const top = TOP_ACTION[page]
+  const closeQuick = useCallback(() => setQuick(null), [])
+
   return (
     <NavCtx.Provider value={nav}>
       <div className="shell">
-        <aside className="sidebar">
+        <aside className="rail">
           <div className="brand">
-            <div className="brand-logo">練</div>
+            <span className="brandmark" aria-hidden="true">練</span>
             <div>
-              <div className="brand-name">教練小幫手</div>
-              <div className="brand-sub">WEB</div>
+              教練小幫手
+              <small>教練工作台</small>
             </div>
           </div>
-          <nav className="side-nav">
+          <nav className="rail-nav" aria-label="主要導覽">
             {PAGES.map((p) => (
-              <button key={p.id} type="button" className={page === p.id ? 'on' : ''} onClick={() => go(p.id)}>
-                {p.icon}
+              <button key={p.id} type="button" aria-current={page === p.id ? 'page' : undefined} onClick={() => go(p.id)}>
+                <span className="rail-icon"><Icon name={p.id} /></span>
                 {p.label}
               </button>
             ))}
           </nav>
+          <div className="rail-note">{LOCAL_ONLY ? '資料存在這台裝置的瀏覽器，記得定期匯出備份。' : '資料存在 Go 後端與 SQLite。'}</div>
         </aside>
+
+        <header className="topbar">
+          <button type="button" className="brandmark" aria-label="回到總覽" onClick={() => go('overview')}>練</button>
+          <strong>{PAGES.find((p) => p.id === page)?.label}</strong>
+          <button type="button" className="square top-action" aria-label={top.label} onClick={() => setQuick(top.form)}>
+            <Icon name={top.icon} />
+          </button>
+        </header>
+
         <main className="main">
-          {error ? <div className="banner error">{error}</div> : loading ? <p className="muted">載入中…</p> : <><DataIssuesBanner />{content}</>}
+          <div className="inner">
+            {error ? <div className="banner error">{error}</div> : loading ? <p className="muted">載入中…</p> : <><DataIssuesBanner />{content}</>}
+          </div>
         </main>
-        <nav className="tabbar">
-          {PAGES.map((p) => (
-            <button key={p.id} type="button" className={page === p.id ? 'on' : ''} onClick={() => go(p.id)}>
-              {p.icon}
-              <span>{p.label}</span>
-            </button>
-          ))}
-        </nav>
+
+        <div className="dock">
+          <nav className="dock-nav" aria-label="主要導覽（手機）">
+            {PAGES.map((p) => (
+              <button key={p.id} type="button" aria-current={page === p.id ? 'page' : undefined} onClick={() => go(p.id)}>
+                <span className="dock-icon"><Icon name={p.id} /></span>
+                {p.label}
+              </button>
+            ))}
+          </nav>
+          <button type="button" className="quick" aria-label="快速新增" onClick={() => setQuick('quick')}>+</button>
+        </div>
+
         {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
       </div>
+
+      {quick === 'quick' && (
+        <Modal title="新增" onClose={closeQuick}>
+          <div className="quick-list">
+            {QUICK_ITEMS.map(([k, label]) => (
+              <button key={k} type="button" onClick={() => setQuick(k)}>
+                <Icon name="plus" size={17} /> {label}
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {quick === 'student' && <StudentForm onClose={closeQuick} />}
+      {quick === 'lesson' && <LessonForm onClose={closeQuick} />}
+      {quick === 'assessment' && <LessonForm kind="assessment" onClose={closeQuick} />}
+      {quick === 'payment' && <PaymentForm onClose={closeQuick} />}
+      {quick === 'lead' && <LeadForm onClose={closeQuick} />}
     </NavCtx.Provider>
   )
 }

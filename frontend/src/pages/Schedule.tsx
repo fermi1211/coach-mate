@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
-import { STATUS_LABEL, studentStats, weekOf } from '../calc'
+import { weekOf } from '../calc'
 import { LessonForm } from '../forms'
 import { useStore } from '../store'
-import type { Lead, Lesson, LessonStatus } from '../types'
-import { Card, Empty, PageHead, useIntent } from '../ui'
-import { addDays, endTime, fmtMD, parseISO, today, weekdayOf, weekStart, WEEKDAYS } from '../util'
-
-const STATUSES: LessonStatus[] = ['scheduled', 'attended', 'late', 'absent', 'deduct', 'cancelled']
+import { Timeline } from '../Timeline'
+import type { Lead, Lesson } from '../types'
+import { Avatar, Card, Empty, Icon, PageHead, Stat, Tag, useIntent } from '../ui'
+import { addDays, fmtMD, parseISO, today, weekdayOf, weekStart, WEEKDAYS } from '../util'
 
 export default function Schedule() {
-  const { data, settings, save } = useStore()
+  const { data, save } = useStore()
   const t = today()
   const [day, setDay] = useState(t)
   const [editing, setEditing] = useState<Lesson | null>(null)
@@ -41,98 +40,100 @@ export default function Schedule() {
     .map((l) => ({ l, lead: data.leads.find((x) => x.id === l.leadId) }))
     .filter((x): x is { l: Lesson; lead: Lead } => !!x.lead && !x.lead.assessmentResult && x.lead.status !== 'converted' && x.lead.status !== 'declined')
 
-  const nameOf = (l: Lesson) =>
-    (l.kind === 'lesson' ? data.students.find((s) => s.id === l.studentId)?.name : data.leads.find((x) => x.id === l.leadId)?.name) ?? '（已刪除）'
-
-  const setStatus = (l: Lesson, status: LessonStatus) => save('lessons', { ...l, status })
-
   const resolve = (lead: Lead, r: NonNullable<Lead['assessmentResult']>) =>
     save('leads', { ...lead, assessmentResult: r, status: r === 'won' ? 'converted' : r === 'lost' ? 'declined' : 'assessed' })
+
+  const active = (l: Lesson) => l.status !== 'cancelled'
+  const weekLessons = data.lessons.filter((l) => l.kind === 'lesson' && l.date >= ws && l.date <= addDays(ws, 6) && active(l))
+  const weekDone = weekLessons.filter((l) => ['attended', 'late', 'deduct'].includes(l.status)).length
+  const dayTitle = day === t ? '今天的課' : `${fmtMD(day)} 星期${weekdayOf(day)}`
 
   return (
     <>
       <PageHead
         title="課表"
-        sub={`${ws} ～ ${addDays(ws, 6)}`}
+        sub={`${fmtMD(ws)} – ${fmtMD(addDays(ws, 6))} · 每週課程`}
         actions={
           <>
             <button type="button" onClick={() => setCreating('assessment')}>排檢測</button>
-            <button type="button" className="primary" onClick={() => setCreating('lesson')}>＋ 排課</button>
+            <button type="button" className="primary" onClick={() => setCreating('lesson')}><Icon name="plus" size={17} /> 排課</button>
           </>
         }
       />
 
-      {unresolved.map(({ l, lead }) => (
-        <div key={l.id} className="banner question">
-          <div className="grow">
-            ❓ <strong>{lead.name}</strong> 的檢測成交了嗎？
-            <div className="muted small">{l.date} {l.start}</div>
+      <section className="card calendar">
+        <div className="cal-head">
+          <div>
+            <h2>{day.slice(0, 4)} 年 {Number(day.slice(5, 7))} 月</h2>
+            <p>點選日期查看課程</p>
           </div>
-          <div className="row wrap">
-            <button type="button" className="sm primary" onClick={() => resolve(lead, 'won')}>成交</button>
-            <button type="button" className="sm" onClick={() => resolve(lead, 'again')}>再約</button>
-            <button type="button" className="sm" onClick={() => resolve(lead, 'lost')}>沒成交</button>
+          <div className="row">
+            <button type="button" className="square" aria-label="上一週" onClick={() => setDay(addDays(day, -7))}>‹</button>
+            <button type="button" onClick={() => setDay(t)}>今天</button>
+            <button type="button" className="square" aria-label="下一週" onClick={() => setDay(addDays(day, 7))}>›</button>
           </div>
         </div>
-      ))}
+        <div className="week">
+          {days.map((d, i) => {
+            const n = inDay(d).filter(active).length
+            return (
+              <button
+                key={d}
+                type="button"
+                className={`day ${d === day ? 'on' : ''} ${d === t ? 'today' : ''}`}
+                aria-pressed={d === day}
+                aria-label={`${fmtMD(d)} 星期${WEEKDAYS[i]}${d === t ? '（今天）' : ''}，${n} 堂`}
+                onClick={() => setDay(d)}
+              >
+                <span>週{WEEKDAYS[i]}</span>
+                <b>{Number(d.slice(8))}</b>
+                <i aria-hidden="true">{Array.from({ length: Math.min(n, 3) }, (_, k) => <em key={k} />)}</i>
+              </button>
+            )
+          })}
+        </div>
+      </section>
 
-      <div className="week-nav">
-        <button type="button" className="ghost" onClick={() => setDay(addDays(day, -7))}>← 上一週</button>
-        <button type="button" className="ghost" onClick={() => setDay(t)}>今天</button>
-        <button type="button" className="ghost" onClick={() => setDay(addDays(day, 7))}>下一週 →</button>
+      <div className="panel-grid">
+        <div className="stack">
+          <Card title={dayTitle} extra={<Tag>{list.filter(active).length} 堂</Tag>}>
+            {list.length === 0 ? (
+              <Empty icon="schedule" title="當天沒有安排" action={<button type="button" className="primary" onClick={() => setCreating('lesson')}><Icon name="plus" size={17} /> 排課</button>}>
+                可以安排課程或檢測。
+              </Empty>
+            ) : (
+              <>
+                <Timeline lessons={list} onEdit={setEditing} controls />
+                <p className="note">已出席、遲到與扣課會扣堂。缺席、取消及檢測不扣堂。</p>
+              </>
+            )}
+          </Card>
+        </div>
+        <div className="stack">
+          {unresolved.map(({ l, lead }) => (
+            <section key={l.id} className="card prompt">
+              <div className="row">
+                <Avatar tone="amber">?</Avatar>
+                <div className="grow">
+                  <div className="prompt-title">{lead.name} 的檢測成交了嗎？</div>
+                  <p>{fmtMD(l.date)} {l.start} · 已完成檢測</p>
+                </div>
+              </div>
+              <div className="row wrap">
+                <button type="button" className="primary" onClick={() => resolve(lead, 'won')}>成交</button>
+                <button type="button" onClick={() => resolve(lead, 'again')}>再約</button>
+                <button type="button" onClick={() => resolve(lead, 'lost')}>沒成交</button>
+              </div>
+            </section>
+          ))}
+          <Card title="這週" extra={<button type="button" className="sm" onClick={() => setCreating('assessment')}>排檢測</button>}>
+            <div className="stats two">
+              <Stat value={`${weekLessons.length} 堂`} label="課程" />
+              <Stat value={`${weekDone} 堂`} label="已完成" />
+            </div>
+          </Card>
+        </div>
       </div>
-      <div className="week">
-        {days.map((d, i) => {
-          const n = inDay(d).filter((l) => l.status !== 'cancelled').length
-          return (
-            <button key={d} type="button" className={`week-day ${d === day ? 'on' : ''} ${d === t ? 'today' : ''}`} onClick={() => setDay(d)}>
-              <span className="wd">{WEEKDAYS[i]}</span>
-              <span className="dd">{Number(d.slice(8))}</span>
-              <span className="dots">{Array.from({ length: Math.min(n, 4) }, (_, k) => <i key={k} />)}</span>
-            </button>
-          )
-        })}
-      </div>
-
-      <Card title={`${day}　週${weekdayOf(day)}`} extra={<span className="muted">{list.filter((l) => l.status !== 'cancelled').length} 堂</span>}>
-        {list.length === 0 ? (
-          <Empty>
-            {fmtMD(day)} 沒有課。<a onClick={() => setCreating('lesson')}>排一堂</a>
-          </Empty>
-        ) : (
-          <ul className="list">
-            {list.map((l) => {
-              const st = data.students.find((s) => s.id === l.studentId)
-              const stats = st && studentStats(st, data, settings)
-              const venue = settings.venues.find((v) => v.id === l.venueId)
-              return (
-                <li key={l.id} className={`lesson ${l.status === 'cancelled' ? 'cancelled' : ''}`}>
-                  <div className="lesson-top">
-                    <div className="grow">
-                      <strong>{nameOf(l)}</strong>{' '}
-                      <span className={`badge s-${l.status}`}>{l.kind === 'assessment' ? '檢測' : STATUS_LABEL[l.status]}</span>
-                      {l.seriesId && <span className="muted small"> ↻ 每週</span>}
-                      <div className="muted small">
-                        {l.start}–{endTime(l.start, l.duration)}　{venue?.name ?? ''}{l.note ? `　${l.note}` : ''}
-                      </div>
-                    </div>
-                    {stats && <span className={`muted small ${stats.remaining <= settings.lowRemaining ? 'warn-text' : ''}`}>剩 {stats.remaining} 堂</span>}
-                    <button type="button" className="sm" onClick={() => setEditing(l)}>編輯</button>
-                  </div>
-                  <div className="status-row">
-                    {(l.kind === 'lesson' ? STATUSES : (['scheduled', 'attended', 'absent', 'cancelled'] as LessonStatus[])).map((s) => (
-                      <button key={s} type="button" className={`status-btn s-${s} ${l.status === s ? 'on' : ''}`} onClick={() => setStatus(l, s)}>
-                        {STATUS_LABEL[s]}
-                      </button>
-                    ))}
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-        <p className="muted small">已出席、遲到、扣課會扣一堂；缺席和取消不扣。檢測不扣堂數。</p>
-      </Card>
 
       {editing && <LessonForm lesson={editing} onClose={() => setEditing(null)} />}
       {creating && <LessonForm kind={creating} date={day >= t ? day : t} onClose={() => setCreating(null)} />}
