@@ -141,9 +141,28 @@ export default function SettingsPage() {
       <Card title="關於">
         <dl className="kv">
           <dt>版本</dt><dd>v0.1（第一階段：網頁版）</dd>
+          <dt>建置</dt><dd><BuildInfo /></dd>
           <dt>資料存放位置</dt><dd>{LOCAL_ONLY ? '這台裝置的瀏覽器（換裝置或清除瀏覽器資料就會不見，請定期匯出備份）' : 'Go 後端 + SQLite'}</dd>
         </dl>
       </Card>
+    </>
+  )
+}
+
+/** 顯示這份網站是從哪個 commit、什麼時候打包的，用來確認線上是不是最新版 */
+function BuildInfo() {
+  const { sha, time, repoUrl, ci } = __BUILD_INFO__
+  const short = sha.slice(0, 7)
+  const when = new Date(time).toLocaleString('zh-TW', {
+    timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+  })
+  return (
+    <>
+      {short ? (
+        repoUrl ? <a href={`${repoUrl}/commit/${sha}`} target="_blank" rel="noreferrer"><code>{short}</code></a> : <code>{short}</code>
+      ) : '（無 commit 資訊）'}
+      {' ・ '}{when}（台灣時間）
+      {!ci && <span className="muted">・本機打包</span>}
     </>
   )
 }
